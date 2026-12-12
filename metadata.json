@@ -1,0 +1,6 @@
+{
+  "name": "Qabiltoo",
+  "description": "A dignified, halal-first Muslim matrimonial platform with tiered verification, blurred-photo privacy until mutual match, and family-first matchmaking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

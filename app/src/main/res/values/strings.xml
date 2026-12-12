@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Qabiltoo</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_discover">Discover</string>
+    <string name="nav_matches">Matches</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_profile">Profile</string>
+    <string name="nav_admin">Admin</string>
+    <string name="cd_brand_mark">Qabiltoo geometric emblem</string>
+    <string name="cd_hero_art">Golden Islamic geometric nikah artwork</string>
+    <string name="cd_locked_photo">Privacy-locked member photograph</string>
+    <string name="cd_verified_badge">Verification badge</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_send_message">Send message</string>
+    <string name="cd_filter">Filter profiles</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_sign_out">Sign out</string>
+    <string name="cd_toggle_password">Toggle password visibility</string>
+    <string name="firestore_database_id">(default)</string>
+</resources>

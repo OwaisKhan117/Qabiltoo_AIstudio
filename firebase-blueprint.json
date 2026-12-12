@@ -1,0 +1,192 @@
+{
+  "databaseId": "(default)",
+  "entities": {
+    "PublicProfile": {
+      "description": "Public-safe Qabiltoo matrimonial profile card visible to authenticated members. Zero PII (no email, phone, or guardian phone).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "initials": { "type": "string" },
+        "age": { "type": "integer" },
+        "gender": { "type": "string", "enum": ["male", "female"] },
+        "height": { "type": "string" },
+        "maritalStatus": { "type": "string" },
+        "onBehalfOf": { "type": "string", "enum": ["self", "family"] },
+        "city": { "type": "string" },
+        "state": { "type": "string" },
+        "country": { "type": "string" },
+        "profession": { "type": "string" },
+        "education": { "type": "string" },
+        "sectAndPractice": { "type": "string" },
+        "prayerHabit": { "type": "string" },
+        "quranLevel": { "type": "string" },
+        "nikahTimeline": { "type": "string" },
+        "openToRelocate": { "type": "boolean" },
+        "waliRelation": { "type": "string" },
+        "waliActive": { "type": "boolean" },
+        "tier": { "type": "string", "enum": ["BLUE", "GREEN", "GOLD"] },
+        "trustScore": { "type": "integer" },
+        "bio": { "type": "string" },
+        "familySummary": { "type": "string" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "ownerId", "displayName", "initials", "age", "city", "country",
+        "profession", "education", "sectAndPractice", "prayerHabit",
+        "nikahTimeline", "openToRelocate", "waliRelation", "waliActive",
+        "tier", "trustScore", "bio", "familySummary", "active", "createdAt", "updatedAt"
+      ]
+    },
+    "PrivateContact": {
+      "description": "Owner-only PII and membership preferences stored in isolated /users/{uid}/private/{docId} subcollection.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "email": { "type": "string" },
+        "phone": { "type": "string" },
+        "waliName": { "type": "string" },
+        "waliPhone": { "type": "string" },
+        "selectedPlan": { "type": "string" },
+        "includeWaliFromStart": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["userId", "email", "includeWaliFromStart", "createdAt", "updatedAt"]
+    },
+    "Proposal": {
+      "description": "Formal halal marriage proposal scoped strictly to sender and recipient.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "recipientUid": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "message": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["senderUid", "recipientUid", "participantUids", "message", "status", "createdAt", "updatedAt"]
+    },
+    "MutualMatch": {
+      "description": "Confirmed mutual match unlocking portraits and guardian-aware halal chat.",
+      "type": "object",
+      "properties": {
+        "proposalId": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "waliChaperoneEnabled": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["proposalId", "participantUids", "waliChaperoneEnabled", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "description": "Immutable guardian-aware halal chat message inside a confirmed mutual match.",
+      "type": "object",
+      "properties": {
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "text": { "type": "string" },
+        "waliVisible": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["senderUid", "senderName", "participantUids", "text", "waliVisible", "createdAt"]
+    },
+    "VerificationRequest": {
+      "description": "Member ID and Wali verification submission reviewed by Qabiltoo Admins.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "city": { "type": "string" },
+        "documentType": { "type": "string" },
+        "waliContactStatus": { "type": "string" },
+        "targetTier": { "type": "string", "enum": ["GREEN", "GOLD"] },
+        "decision": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "userId", "memberName", "city", "documentType",
+        "waliContactStatus", "targetTier", "decision", "createdAt", "updatedAt"
+      ]
+    },
+    "ModerationReport": {
+      "description": "Member safety or etiquette report reviewed by Qabiltoo moderation team.",
+      "type": "object",
+      "properties": {
+        "reporterUid": { "type": "string" },
+        "reporterName": { "type": "string" },
+        "reportedProfileId": { "type": "string" },
+        "reportedMemberName": { "type": "string" },
+        "reason": { "type": "string" },
+        "details": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "REVIEWED", "DISMISSED"] },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": [
+        "reporterUid", "reporterName", "reportedProfileId", "reportedMemberName",
+        "reason", "details", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "SuccessStory": {
+      "description": "Admin-curated blessed nikah success story visible to signed-in members.",
+      "type": "object",
+      "properties": {
+        "coupleNames": { "type": "string" },
+        "title": { "type": "string" },
+        "quote": { "type": "string" },
+        "story": { "type": "string" },
+        "city": { "type": "string" },
+        "country": { "type": "string" },
+        "marriedAt": { "type": "string" },
+        "featured": { "type": "boolean" },
+        "approved": { "type": "boolean" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["coupleNames", "title", "quote", "story", "city", "country", "marriedAt", "featured", "approved", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Public-safe member directory keyed by Firebase Auth UID"
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/PrivateContact" },
+      "description": "Owner-only PII and membership selections"
+    },
+    "/proposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/Proposal" },
+      "description": "Halal proposals scoped to sender and recipient"
+    },
+    "/matches/{matchId}": {
+      "schema": { "$ref": "#/entities/MutualMatch" },
+      "description": "Confirmed mutual matches"
+    },
+    "/matches/{matchId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Guardian-aware halal chat messages"
+    },
+    "/verificationRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/VerificationRequest" },
+      "description": "ID & Wali verification queue"
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/ModerationReport" },
+      "description": "Member safety & etiquette reports"
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/SuccessStory" },
+      "description": "Admin-published couple success stories"
+    },
+    "/admins/{adminUid}": {
+      "schema": { "type": "object" },
+      "description": "Console-managed admin role registry"
+    }
+  }
+}

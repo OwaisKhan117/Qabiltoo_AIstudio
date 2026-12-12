@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "799208257690",
+    "project_id": "qabiltoo-89784",
+    "storage_bucket": "qabiltoo-89784.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:799208257690:android:d0332c6c25da501b8fc723",
+        "android_client_info": {
+          "package_name": "com.aistudio.qabiltoo.mrxqvk"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDd2hGIk7Ps9MM_HtWjejhh4RdOfZ9H7BM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
