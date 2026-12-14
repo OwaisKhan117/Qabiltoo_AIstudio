@@ -16,5 +16,8 @@
     <string name="cd_close">Close</string>
     <string name="cd_sign_out">Sign out</string>
     <string name="cd_toggle_password">Toggle password visibility</string>
-    <string name="firestore_database_id">(default)</string>
+    <string name="cd_ai_matchmaker">Open Qabiltoo AI Matchmaker</string>
+    <string name="cd_reset_assistant">Start a new AI Matchmaker conversation</string>
+    <string name="ai_matchmaker_title">Qabiltoo Matchmaker AI</string>
+    <string name="ai_matchmaker_subtitle">Find matches by maslak, city, profession &amp; values</string>
 </resources>

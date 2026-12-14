@@ -9,6 +9,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +67,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -104,6 +107,9 @@ internal fun ExplorePageTopBar(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
         )
     }
 }
@@ -269,21 +275,23 @@ fun ApproachScreen(
                             Button(
                                 onClick = onBeginJourney,
                                 shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .weight(1.3f)
                                     .height(48.dp)
                                     .testTag("approach_begin_button"),
                             ) {
-                                Text("Begin with Bismillah")
+                                Text("Begin with Bismillah", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = onOpenTrust,
                                 shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp),
                             ) {
-                                Text("Trust System")
+                                Text("Trust System", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -598,6 +606,7 @@ fun TrustSafetyScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StoriesScreen(
     stories: List<SuccessStoryItem>,
@@ -772,9 +781,9 @@ fun StoriesScreen(
                             fontStyle = FontStyle.Italic,
                             color = Color.White.copy(alpha = 0.9f),
                         )
-                        Row(
+                        FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Surface(
                                 color = Color.White.copy(alpha = 0.14f),
@@ -795,6 +804,8 @@ fun StoriesScreen(
                                         text = "${story.city}, ${story.country}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
@@ -817,6 +828,8 @@ fun StoriesScreen(
                                         text = "Nikah ${story.marriedAt}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = QabiltooGold,
+                                        maxLines = 1,
+                                        softWrap = false,
                                     )
                                 }
                             }
@@ -843,6 +856,7 @@ fun StoriesScreen(
                         text = "وَأَنْكِحُوا الْأَيَامَى",
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.secondary,
+                        textAlign = TextAlign.Center,
                     )
                     Text(
                         text = "\"Marry off those among you who are single\" — your story could be on this wall one day, insha'Allah.",

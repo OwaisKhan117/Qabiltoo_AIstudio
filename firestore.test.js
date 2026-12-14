@@ -189,8 +189,22 @@ test("Proposals & Atomic Mutual Matches: recipient accepts proposal and opens ch
       createdAt: new Date(Date.now() - 500),
     })
   );
+  // Intruder cannot read msg_1, run an unfiltered list, or send a message into Omar & Ayesha's chat
   await assertFails(
-    intruderDb.collection("matches").doc(`${AYESHA_UID}_${OMAR_UID}`).collection("messages").where("participantUids", "array-contains", INTRUDER_UID).get()
+    intruderDb.collection("matches").doc(`${AYESHA_UID}_${OMAR_UID}`).collection("messages").doc("msg_1").get()
+  );
+  await assertFails(
+    intruderDb.collection("matches").doc(`${AYESHA_UID}_${OMAR_UID}`).collection("messages").get()
+  );
+  await assertFails(
+    intruderDb.collection("matches").doc(`${AYESHA_UID}_${OMAR_UID}`).collection("messages").doc("msg_bad").set({
+      senderUid: INTRUDER_UID,
+      senderName: "Intruder",
+      participantUids: [AYESHA_UID, OMAR_UID],
+      text: "Unauthorized",
+      waliVisible: true,
+      createdAt: new Date(Date.now() - 500),
+    })
   );
 });
 

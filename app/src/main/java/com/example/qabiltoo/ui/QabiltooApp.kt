@@ -39,7 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -52,6 +54,7 @@ import com.example.qabiltoo.QabiltooTab
 import com.example.qabiltoo.QabiltooUiState
 import com.example.qabiltoo.QabiltooViewModel
 import com.example.qabiltoo.VerificationDecision
+import com.example.qabiltoo.ai.MatchAssistantViewModel
 import com.example.qabiltoo.data.QabiltooFirestoreRepository
 import com.example.qabiltoo.data.authStateFlow
 import com.google.firebase.Firebase
@@ -112,11 +115,18 @@ fun QabiltooApp(
                             currentUserId = user.uid,
                             currentUserEmail = user.email.orEmpty(),
                             initialEmailVerified = user.isEmailVerified,
+                            credentialManager = CredentialManager.create(app),
                         )
                     }
                 },
             )
-            AuthenticatedQabiltooShell(viewModel = viewModel)
+            val assistantViewModel: MatchAssistantViewModel = viewModel(
+                key = "match_assistant_${user.uid}",
+            )
+            AuthenticatedQabiltooShell(
+                viewModel = viewModel,
+                assistantViewModel = assistantViewModel,
+            )
         }
     }
 }
@@ -166,7 +176,13 @@ private fun GuestQabiltooShell(
                                 )
                             },
                             label = {
-                                Text(text = stringResource(dest.labelRes), style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    text = stringResource(dest.labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             },
                         )
                     }
@@ -227,6 +243,7 @@ private fun GuestQabiltooShell(
                     uiState = guestState,
                     isSignedIn = false,
                     onExploreClick = { onRequestAuth(false) },
+                    onOpenMatchAssistant = { onRequestAuth(false) },
                     onOpenAuth = onRequestAuth,
                     onEditProfileClick = { onRequestAuth(true) },
                     onProfileClick = { onRequestAuth(false) },
@@ -245,8 +262,10 @@ private fun GuestQabiltooShell(
 @Composable
 private fun AuthenticatedQabiltooShell(
     viewModel: QabiltooViewModel,
+    assistantViewModel: MatchAssistantViewModel,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val assistantState by assistantViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.statusBanner) {
@@ -277,6 +296,7 @@ private fun AuthenticatedQabiltooShell(
     val showBottomBar = uiState.selectedProfile == null &&
         !uiState.showProfileEditor &&
         !uiState.showAdminConsole &&
+        !uiState.showMatchAssistant &&
         uiState.activeExplorePage == null
 
     Scaffold(
@@ -312,7 +332,13 @@ private fun AuthenticatedQabiltooShell(
                                 }
                             },
                             label = {
-                                Text(text = stringResource(dest.labelRes), style = MaterialTheme.typography.labelSmall)
+                                Text(
+                                    text = stringResource(dest.labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             },
                         )
                     }
@@ -435,12 +461,40 @@ private fun AuthenticatedQabiltooShell(
                     )
                 }
 
+                uiState.showMatchAssistant -> {
+                    MatchAssistantScreen(
+                        appState = uiState,
+                        assistantState = assistantState,
+                        onDraftChange = assistantViewModel::updateDraftInput,
+                        onSendKeywords = { query ->
+                            assistantViewModel.sendKeywords(
+                                rawQuery = query,
+                                myProfile = uiState.myProfile,
+                                directoryProfiles = uiState.discoverProfiles,
+                            )
+                        },
+                        onRetry = {
+                            assistantViewModel.retryLastQuery(
+                                myProfile = uiState.myProfile,
+                                directoryProfiles = uiState.discoverProfiles,
+                            )
+                        },
+                        onResetConversation = assistantViewModel::resetConversation,
+                        onOpenProfile = viewModel::openProfile,
+                        onToggleShortlist = viewModel::toggleShortlist,
+                        onApplyFiltersToDiscover = viewModel::applyAiSuggestedFilters,
+                        onBack = viewModel::closeMatchAssistant,
+                        modifier = contentModifier,
+                    )
+                }
+
                 else -> {
                     when (uiState.selectedTab) {
                         QabiltooTab.HOME -> LandingScreen(
                             uiState = uiState,
                             isSignedIn = true,
                             onExploreClick = { viewModel.selectTab(QabiltooTab.DISCOVER) },
+                            onOpenMatchAssistant = viewModel::openMatchAssistant,
                             onOpenAuth = {},
                             onEditProfileClick = viewModel::openProfileEditor,
                             onProfileClick = viewModel::openProfile,
@@ -462,6 +516,7 @@ private fun AuthenticatedQabiltooShell(
                             onProfileClick = viewModel::openProfile,
                             onSendProposal = { profileId, note -> viewModel.sendProposal(profileId, note) },
                             onOpenChat = viewModel::selectChatThread,
+                            onOpenMatchAssistant = viewModel::openMatchAssistant,
                             modifier = contentModifier,
                         )
 

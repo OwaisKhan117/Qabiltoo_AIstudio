@@ -5,6 +5,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,6 +55,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.qabiltoo.ExplorePage
 import com.example.qabiltoo.QabiltooUiState
@@ -64,6 +68,7 @@ import com.example.ui.theme.QabiltooEmerald
 import com.example.ui.theme.QabiltooEmeraldDeep
 import com.example.ui.theme.QabiltooGold
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MemberProfileTabScreen(
     uiState: QabiltooUiState,
@@ -140,22 +145,30 @@ fun MemberProfileTabScreen(
                                     )
                                 }
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
                                 Text(
                                     text = myProfile?.let { "${it.displayName}, ${it.age}" } ?: "Complete Your Profile",
                                     style = MaterialTheme.typography.titleLarge,
                                     color = Color.White,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = myProfile?.let { "${it.profession} • ${it.city}" } ?: uiState.currentUserEmail,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 myProfile?.let {
                                     VerificationBadgeChip(tier = it.tier)
                                 }
                             }
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         TrustRingGauge(
                             score = myProfile?.trustScore ?: 45,
                             size = 66.dp,
@@ -172,6 +185,7 @@ fun MemberProfileTabScreen(
                                 containerColor = QabiltooGold,
                                 contentColor = QabiltooEmeraldDeep,
                             ),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .weight(1.2f)
@@ -183,6 +197,9 @@ fun MemberProfileTabScreen(
                             Text(
                                 text = if (myProfile == null) "Create Profile" else "Edit Profile",
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                         if (myProfile != null) {
@@ -190,6 +207,7 @@ fun MemberProfileTabScreen(
                                 onClick = { onPreviewPublicProfile(myProfile.id) },
                                 border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                                 colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier
                                     .weight(1f)
@@ -198,7 +216,7 @@ fun MemberProfileTabScreen(
                             ) {
                                 Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Preview")
+                                Text("Preview", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -289,8 +307,11 @@ fun MemberProfileTabScreen(
                                 text = uiState.currentUserEmail,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        Spacer(modifier = Modifier.width(8.dp))
                         Surface(
                             color = if (uiState.emailVerified) {
                                 MaterialTheme.colorScheme.primaryContainer
@@ -307,13 +328,18 @@ fun MemberProfileTabScreen(
                                 } else {
                                     MaterialTheme.colorScheme.onSecondaryContainer
                                 },
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
                         }
                     }
 
                     if (!uiState.emailVerified) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             TextButton(onClick = onResendVerificationEmail) { Text("Resend Verification Email") }
                             TextButton(onClick = onRefreshAccountStatus) {
                                 Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(15.dp))
@@ -329,6 +355,7 @@ fun MemberProfileTabScreen(
                     ) {
                         OutlinedButton(
                             onClick = { onOpenExplorePage(ExplorePage.PRICING) },
+                            contentPadding = PaddingValues(horizontal = 10.dp),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
@@ -337,17 +364,18 @@ fun MemberProfileTabScreen(
                         ) {
                             Icon(Icons.Filled.WorkspacePremium, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Membership")
+                            Text("Membership", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { onOpenExplorePage(ExplorePage.TRUST) },
+                            contentPadding = PaddingValues(horizontal = 10.dp),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .testTag("profile_trust_guide_button"),
                         ) {
-                            Text("Trust Guide")
+                            Text("Trust Guide", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -457,7 +485,10 @@ fun MemberProfileTabScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         FilterChip(
                             selected = requestedTier == VerificationTier.GREEN,
                             onClick = { requestedTier = VerificationTier.GREEN },
@@ -541,18 +572,29 @@ private fun ProfileStatTile(label: String, value: String, modifier: Modifier = M
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
         shape = RoundedCornerShape(16.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
         }
     }

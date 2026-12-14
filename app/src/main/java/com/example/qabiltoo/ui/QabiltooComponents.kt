@@ -56,6 +56,52 @@ import com.example.ui.theme.TierGreenFg
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+
+/**
+ * Official Qabiltoo wordmark matching https://qabiltoo.vercel.app/:
+ * "Qabilt" in display serif followed by the two interlocking pink (bride) & blue (groom) diamond rings.
+ */
+@Composable
+fun QabiltooBrandWordmark(
+    dark: Boolean = false,
+    fontSize: TextUnit = 26.sp,
+    modifier: Modifier = Modifier,
+) {
+    val textColor = if (dark) Color.White else MaterialTheme.colorScheme.primary
+    val ringsHeight = (fontSize.value * 1.08f).dp
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = "Qabilt",
+            style = MaterialTheme.typography.headlineSmall.copy(
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = (-0.5).sp,
+            ),
+            color = textColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Image(
+            painter = painterResource(id = R.drawable.ic_qabiltoo_rings_mark),
+            contentDescription = stringResource(R.string.cd_brand_mark),
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .size(ringsHeight)
+                .padding(bottom = 1.dp),
+        )
+    }
+}
 
 @Composable
 fun IslamicGeometricPattern(
@@ -120,6 +166,9 @@ fun VerificationBadgeChip(
                 style = MaterialTheme.typography.labelSmall,
                 color = fg,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -151,6 +200,9 @@ fun TrustScorePill(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

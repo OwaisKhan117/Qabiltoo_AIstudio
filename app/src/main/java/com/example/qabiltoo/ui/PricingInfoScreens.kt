@@ -7,9 +7,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,6 +59,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.qabiltoo.ExplorePage
 import com.example.qabiltoo.FaqEntry
@@ -186,7 +189,15 @@ fun PricingScreen(
                         FilterChip(
                             selected = selectedSectionIndex == idx,
                             onClick = { selectedSectionIndex = idx },
-                            label = { Text(section.title) },
+                            label = {
+                                Text(
+                                    text = section.title,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("pricing_tab_${section.id}"),
@@ -226,10 +237,10 @@ fun PricingScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = plan.shortName,
                                     style = MaterialTheme.typography.titleLarge,
@@ -263,6 +274,8 @@ fun PricingScreen(
                                             style = MaterialTheme.typography.labelSmall,
                                             color = QabiltooEmeraldDeep,
                                             fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
                                         )
                                     }
                                 }
@@ -393,7 +406,15 @@ fun InfoHubScreen(
                 FilterChip(
                     selected = activeInfoPage == page,
                     onClick = { onSwitchPage(page) },
-                    label = { Text(label) },
+                    label = {
+                        Text(
+                            text = label,
+                            modifier = Modifier.fillMaxWidth(),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .testTag("info_tab_${page.name.lowercase()}"),
@@ -512,12 +533,32 @@ private fun AboutContent(
                     .background(Brush.linearGradient(listOf(QabiltooEmeraldDeep, QabiltooEmerald)))
                     .padding(18.dp),
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         listOf("28" to "Countries", "400+" to "Cities", "12,400+" to "Families served").forEach { (num, lbl) ->
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text(text = num, style = MaterialTheme.typography.headlineSmall, color = QabiltooGold, fontWeight = FontWeight.Bold)
-                                Text(text = lbl, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.85f))
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 2.dp),
+                            ) {
+                                Text(
+                                    text = num,
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = QabiltooGold,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Text(
+                                    text = lbl,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    textAlign = TextAlign.Center,
+                                )
                             }
                         }
                     }
@@ -525,6 +566,7 @@ private fun AboutContent(
                         text = "Illustrative sample data — live figures shared on request.",
                         style = MaterialTheme.typography.labelSmall,
                         color = Color.White.copy(alpha = 0.65f),
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -533,15 +575,25 @@ private fun AboutContent(
         item {
             Text(text = "The people behind it", style = MaterialTheme.typography.titleLarge)
             Spacer(modifier = Modifier.height(6.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 QabiltooContentData.ABOUT_TEAM.take(2).forEach { member ->
-                    TeamCard(member.role, member.initials, member.note, Modifier.weight(1f))
+                    TeamCard(member.role, member.initials, member.note, Modifier.weight(1f).fillMaxHeight())
                 }
             }
             Spacer(modifier = Modifier.height(10.dp))
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 QabiltooContentData.ABOUT_TEAM.drop(2).forEach { member ->
-                    TeamCard(member.role, member.initials, member.note, Modifier.weight(1f))
+                    TeamCard(member.role, member.initials, member.note, Modifier.weight(1f).fillMaxHeight())
                 }
             }
         }
@@ -595,7 +647,12 @@ private fun TeamCard(role: String, initials: String, note: String, modifier: Mod
             ) {
                 Text(text = initials, style = MaterialTheme.typography.titleLarge, color = QabiltooGold)
             }
-            Text(text = role, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = role,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
             Text(
                 text = note,
                 style = MaterialTheme.typography.labelSmall,

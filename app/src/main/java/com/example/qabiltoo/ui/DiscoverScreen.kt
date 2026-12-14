@@ -1,9 +1,16 @@
 package com.example.qabiltoo.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,23 +23,32 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.ChatBubble
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Diversity3
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -53,14 +69,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.qabiltoo.AdvancedFilterState
 import com.example.qabiltoo.DiscoverFilter
@@ -70,7 +96,14 @@ import com.example.qabiltoo.ProposalItem
 import com.example.qabiltoo.ProposalStatus
 import com.example.qabiltoo.QabiltooSeedMembers
 import com.example.qabiltoo.QabiltooUiState
+import com.example.ui.theme.QabiltooEmerald
 import com.example.ui.theme.QabiltooGold
+
+private val ActionMessageBlue = Color(0xFF5B73E8)
+private val ActionInterestRose = Color(0xFFE11D48)
+private val ActionShortlistDark = Color(0xFF1A1D1E)
+private val OnlineStatusGreen = Color(0xFF22C55E)
+private val ActivePillDark = Color(0xFF141817)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,13 +117,14 @@ fun DiscoverScreen(
     onProfileClick: (String) -> Unit,
     onSendProposal: (String, String) -> Unit,
     onOpenChat: (String) -> Unit,
+    onOpenMatchAssistant: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val profiles = uiState.filteredProfiles
-    val curated = uiState.curatedMatches
     val af = uiState.advancedFilters
     var proposalTarget by remember { mutableStateOf<MemberProfile?>(null) }
     var showFiltersSheet by remember { mutableStateOf(false) }
+    var showSearchBar by rememberSaveable { mutableStateOf(false) }
 
     proposalTarget?.let { target ->
         SendProposalDialog(
@@ -124,195 +158,266 @@ fun DiscoverScreen(
         }
     }
 
-    LazyColumn(
+    Column(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "Discover Verified Members",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                )
-                Text(
-                    text = "Photos stay privacy-locked until mutual proposal acceptance.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        // 1. Clean Brand Top Bar (matching Nikah Forever layout with official Qabiltoo rings wordmark)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            QabiltooBrandWordmark(
+                dark = false,
+                fontSize = 23.sp,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("discover_brand_wordmark"),
+            )
 
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // AI Matchmaker pill button
+                Surface(
+                    onClick = onOpenMatchAssistant,
+                    shape = RoundedCornerShape(999.dp),
+                    color = QabiltooEmerald,
+                    border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("discover_open_ai_matchmaker"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = stringResource(R.string.cd_ai_matchmaker),
+                            tint = QabiltooGold,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Text(
+                            text = "AI Match",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                // Search toggle circle
+                Surface(
+                    onClick = { showSearchBar = !showSearchBar },
+                    shape = CircleShape,
+                    color = if (showSearchBar || uiState.searchQuery.isNotBlank()) {
+                        MaterialTheme.colorScheme.primaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f)
+                    },
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("discover_toggle_search"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.Search,
+                            contentDescription = "Search profiles",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+
+                // Filters circular button (rose accent like screenshot's top-right icon when active)
+                BadgedBox(
+                    badge = {
+                        if (af.activeCount > 0) {
+                            Badge(containerColor = QabiltooEmerald) {
+                                Text(af.activeCount.toString())
+                            }
+                        }
+                    },
+                ) {
+                    Surface(
+                        onClick = { showFiltersSheet = true },
+                        shape = CircleShape,
+                        color = ActionInterestRose,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("discover_open_filters_sheet"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.Tune,
+                                contentDescription = stringResource(R.string.cd_filter),
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Deck / Compact List toggle circle
+                Surface(
+                    onClick = { onUpdateAdvancedFilters { it.copy(compactList = !it.compactList) } },
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("discover_layout_toggle"),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (af.compactList) Icons.Filled.Style else Icons.AutoMirrored.Filled.ViewList,
+                            contentDescription = if (af.compactList) "Switch to full-screen cards" else "Switch to compact list",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Optional expandable search + sort strip
+        AnimatedVisibility(visible = showSearchBar || uiState.searchQuery.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 OutlinedTextField(
                     value = uiState.searchQuery,
                     onValueChange = onSearchChange,
                     placeholder = { Text("Search name, city, profession, maslak...") },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.cd_filter),
-                        )
-                    },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                     trailingIcon = {
                         if (uiState.searchQuery.isNotEmpty()) {
                             IconButton(onClick = { onSearchChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.cd_close),
-                                )
+                                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close))
                             }
                         }
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .weight(1f)
                         .testTag("discover_search_input"),
                 )
-
-                // Advanced Filters + Sort + View Mode Bar
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    onClick = {
+                        val entries = DiscoverSort.entries
+                        val nextSort = entries[(entries.indexOf(af.sortBy) + 1) % entries.size]
+                        onUpdateAdvancedFilters { it.copy(sortBy = nextSort) }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .height(52.dp)
+                        .testTag("discover_sort_button"),
                 ) {
-                    OutlinedButton(
-                        onClick = { showFiltersSheet = true },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .height(44.dp)
-                            .testTag("discover_open_filters_sheet"),
-                    ) {
-                        Icon(Icons.Filled.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (af.activeCount > 0) "Filters (${af.activeCount})" else "Filters",
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            val entries = DiscoverSort.entries
-                            val nextSort = entries[(entries.indexOf(af.sortBy) + 1) % entries.size]
-                            onUpdateAdvancedFilters { it.copy(sortBy = nextSort) }
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .testTag("discover_sort_button"),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = af.sortBy.label,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-
-                    IconButton(
-                        onClick = { onUpdateAdvancedFilters { it.copy(compactList = !it.compactList) } },
-                        modifier = Modifier
-                            .size(44.dp)
-                            .testTag("discover_layout_toggle"),
-                    ) {
-                        Icon(
-                            imageVector = if (af.compactList) Icons.Filled.GridView else Icons.AutoMirrored.Filled.ViewList,
-                            contentDescription = if (af.compactList) "Switch to detailed cards" else "Switch to compact list",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(DiscoverFilter.entries) { filter ->
-                        val label = if (filter == DiscoverFilter.SHORTLISTED && uiState.shortlistedIds.isNotEmpty()) {
-                            "${filter.label} (${uiState.shortlistedIds.size})"
-                        } else {
-                            filter.label
-                        }
-                        FilterChip(
-                            selected = uiState.activeFilter == filter,
-                            onClick = { onFilterSelect(filter) },
-                            label = { Text(label) },
-                            modifier = Modifier.testTag("filter_${filter.name.lowercase()}"),
-                        )
-                    }
-                }
-
-                SampleDataBanner(
-                    text = "Qabiltoo Directory • ${uiState.discoverProfiles.size} verified members • ${profiles.size} matching • Last names masked",
-                )
-            }
-        }
-
-        // Curated "Today's Matches" horizontal strip (shown when no narrow search/filter is active)
-        if (curated.isNotEmpty() && uiState.searchQuery.isBlank() && uiState.activeFilter == DiscoverFilter.ALL && af.activeCount == 0) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Column {
-                            Text(
-                                text = "Today's Curated Matches",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "Highest-trust verified profiles selected for your family",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        items(curated, key = { "curated_${it.id}" }) { member ->
-                            CuratedMatchMiniCard(
-                                profile = member,
-                                photoUnlocked = uiState.isPhotoUnlocked(member.id),
-                                onClick = { onProfileClick(member.id) },
-                            )
-                        }
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort", modifier = Modifier.size(18.dp))
+                        Text(
+                            text = when (af.sortBy) {
+                                DiscoverSort.TRUST -> "Trust"
+                                DiscoverSort.RECENT -> "New"
+                                DiscoverSort.AGE_ASC -> "Age ↑"
+                                DiscoverSort.AGE_DESC -> "Age ↓"
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     }
                 }
             }
         }
 
-        if (uiState.isLoading && profiles.isEmpty()) {
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(18.dp),
+        // 2. Pill Segment Tabs ("Matches", "Premium", "Verified", "Wali", "Shortlisted"...)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(DiscoverFilter.entries) { filter ->
+                val selected = uiState.activeFilter == filter
+                val pillLabel = when (filter) {
+                    DiscoverFilter.ALL -> "Matches"
+                    DiscoverFilter.GOLD_VERIFIED -> "Premium"
+                    DiscoverFilter.GREEN_VERIFIED -> "Verified"
+                    DiscoverFilter.WALI_INVOLVED -> "Wali Active"
+                    DiscoverFilter.OPEN_TO_RELOCATE -> "Relocate"
+                    DiscoverFilter.NEVER_MARRIED -> "Never Married"
+                    DiscoverFilter.SHORTLISTED -> if (uiState.shortlistedIds.isNotEmpty()) {
+                        "Shortlisted (${uiState.shortlistedIds.size})"
+                    } else {
+                        "Shortlisted"
+                    }
+                }
+                Surface(
+                    onClick = { onFilterSelect(filter) },
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (selected) ActivePillDark else MaterialTheme.colorScheme.surface,
+                    border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                    modifier = Modifier.testTag("filter_${filter.name.lowercase()}"),
                 ) {
                     Text(
-                        text = "Syncing verified profiles from Firestore...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(20.dp),
+                        text = pillLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
                     )
                 }
             }
+        }
+
+        // 3. Main Content Area — Full-Screen VerticalPager (1 profile fills entire viewport!) or Compact List
+        if (uiState.isLoading && profiles.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Syncing verified profiles from Firestore...",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else if (profiles.isEmpty()) {
-            item {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(22.dp),
                 ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         Text(
                             text = if (uiState.activeFilter == DiscoverFilter.SHORTLISTED) {
@@ -321,28 +426,61 @@ fun DiscoverScreen(
                                 "No matching profiles"
                             },
                             style = MaterialTheme.typography.titleMedium,
+                            textAlign = TextAlign.Center,
                         )
                         Text(
                             text = if (uiState.activeFilter == DiscoverFilter.SHORTLISTED) {
-                                "Tap the bookmark icon on any member card to save them to your family shortlist."
+                                "Tap the Shortlist button on any profile card to save them for your family."
                             } else {
-                                "Try clearing your search or resetting your advanced filters."
+                                "Try clearing your search or resetting your filters."
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
                         )
-                        OutlinedButton(
-                            onClick = onResetAllFilters,
-                            modifier = Modifier.testTag("discover_reset_filters_button"),
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text("Reset All Filters")
+                            OutlinedButton(
+                                onClick = onResetAllFilters,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("discover_reset_filters_button"),
+                            ) {
+                                Text("Reset Filters", maxLines = 1, softWrap = false)
+                            }
+                            Button(
+                                onClick = onOpenMatchAssistant,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("discover_empty_ai_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AutoAwesome,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Ask AI", maxLines = 1, softWrap = false)
+                            }
                         }
                     }
                 }
             }
-        } else {
-            items(profiles, key = { it.id }) { member ->
-                if (af.compactList) {
+        } else if (af.compactList) {
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(profiles, key = { it.id }) { member ->
                     CompactMemberRow(
                         profile = member,
                         photoUnlocked = uiState.isPhotoUnlocked(member.id),
@@ -350,16 +488,52 @@ fun DiscoverScreen(
                         onToggleShortlist = { onToggleShortlist(member.id) },
                         onViewProfile = { onProfileClick(member.id) },
                     )
-                } else {
-                    DiscoverMemberCard(
+                }
+            }
+        } else {
+            androidx.compose.runtime.key(uiState.activeFilter, uiState.searchQuery, af) {
+                val pagerState = rememberPagerState(pageCount = { profiles.size })
+                VerticalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                    pageSpacing = 12.dp,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("discover_fullscreen_pager"),
+                ) { page ->
+                    val member = profiles[page]
+                    val photoUnlocked = uiState.isPhotoUnlocked(member.id)
+                    val activeProposal = uiState.proposalFor(member.id)
+                    FullScreenProfileCard(
                         profile = member,
-                        photoUnlocked = uiState.isPhotoUnlocked(member.id),
+                        pageIndex = page,
+                        totalCount = profiles.size,
+                        photoUnlocked = photoUnlocked,
                         shortlisted = member.id in uiState.shortlistedIds,
-                        activeProposal = uiState.proposalFor(member.id),
-                        onToggleShortlist = { onToggleShortlist(member.id) },
+                        activeProposal = activeProposal,
                         onViewProfile = { onProfileClick(member.id) },
-                        onSendProposal = { proposalTarget = member },
-                        onOpenChat = { onOpenChat(member.id) },
+                        onToggleShortlist = { onToggleShortlist(member.id) },
+                        onMessageClick = {
+                            if (photoUnlocked) {
+                                onOpenChat(member.id)
+                            } else {
+                                proposalTarget = member
+                            }
+                        },
+                        onInterestClick = {
+                            when {
+                                photoUnlocked -> onOpenChat(member.id)
+                                activeProposal != null && activeProposal.incoming && activeProposal.status == ProposalStatus.PENDING -> {
+                                    onProfileClick(member.id)
+                                }
+                                activeProposal != null && activeProposal.status == ProposalStatus.PENDING -> {
+                                    onProfileClick(member.id)
+                                }
+                                else -> proposalTarget = member
+                            }
+                        },
                     )
                 }
             }
@@ -368,55 +542,392 @@ fun DiscoverScreen(
 }
 
 @Composable
-private fun CuratedMatchMiniCard(
+private fun FullScreenProfileCard(
     profile: MemberProfile,
+    pageIndex: Int,
+    totalCount: Int,
     photoUnlocked: Boolean,
-    onClick: () -> Unit,
+    shortlisted: Boolean,
+    activeProposal: ProposalItem?,
+    onViewProfile: () -> Unit,
+    onToggleShortlist: () -> Unit,
+    onMessageClick: () -> Unit,
+    onInterestClick: () -> Unit,
 ) {
-    Card(
+    val photoRes = QabiltooSeedMembers.profileDrawableRes(profile.photoKey)
+    val sectDetail = buildString {
+        append(profile.sect.ifBlank { "Sunni" })
+        val m = profile.maslak.takeIf { it.isNotBlank() && it != "Prefer not to say" }
+        if (m != null) append("/$m")
+    }
+    val proposalSent = activeProposal != null && !activeProposal.incoming && activeProposal.status == ProposalStatus.PENDING
+    val proposalIncoming = activeProposal != null && activeProposal.incoming && activeProposal.status == ProposalStatus.PENDING
+
+    Box(
         modifier = Modifier
-            .width(168.dp)
-            .clickable(onClick = onClick)
-            .testTag("curated_card_${profile.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
-        shape = RoundedCornerShape(18.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            PrivacyAvatarCard(
-                profile = profile,
-                photoUnlocked = photoUnlocked,
-                size = 64.dp,
+            .fillMaxSize()
+            .clip(RoundedCornerShape(28.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(profile.avatarAccent, profile.avatarSecondary, Color(0xFF0E1312)),
+                ),
             )
+            .clickable(onClick = onViewProfile)
+            .testTag("member_card_${profile.id}"),
+    ) {
+        // Full-bleed portrait photo or Islamic geometric fallback
+        if (photoRes != null) {
+            Image(
+                painter = painterResource(id = photoRes),
+                contentDescription = if (photoUnlocked) {
+                    "Portrait of ${profile.displayName}"
+                } else {
+                    stringResource(R.string.cd_locked_photo)
+                },
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .then(if (photoUnlocked) Modifier else Modifier.blur(18.dp)),
+            )
+            if (!photoUnlocked) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF0A1D18).copy(alpha = 0.24f)),
+                )
+            }
+        } else {
+            IslamicGeometricPattern(
+                modifier = Modifier.fillMaxSize(),
+                lineColor = Color.White.copy(alpha = 0.14f),
+            )
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(bottom = 110.dp)
+                    .size(104.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.16f))
+                    .border(1.5.dp, QabiltooGold.copy(alpha = 0.65f), CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = profile.initials,
+                    style = MaterialTheme.typography.displaySmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+
+        // Deep bottom dark gradient scrim (matches Nikah Forever screenshot legibility)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.22f),
+                        0.28f to Color.Transparent,
+                        0.50f to Color(0x550C100F),
+                        0.72f to Color(0xCC0C100F),
+                        1.0f to Color(0xF50A0D0C),
+                    ),
+                ),
+        )
+
+        // Top Bar Overlay: Verification + Deck Counter (left) & Gallery/Privacy Badge (right)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                modifier = Modifier.weight(1f, fill = false),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                VerificationBadgeChip(tier = profile.tier)
+                Surface(
+                    color = Color.Black.copy(alpha = 0.42f),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(
+                        text = "${pageIndex + 1} / $totalCount",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+
+            // Top-right circular photo/privacy badge (matching screenshot's circular gallery button)
+            Surface(
+                onClick = onViewProfile,
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.36f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("view_profile_${profile.id}"),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = if (photoUnlocked) Icons.Filled.PhotoLibrary else Icons.Filled.Lock,
+                        contentDescription = if (photoUnlocked) "View unlocked profile" else "Photos privacy-locked — view full profile",
+                        tint = if (photoUnlocked) Color.White else QabiltooGold,
+                        modifier = Modifier.size(19.dp),
+                    )
+                }
+            }
+        }
+
+        // Center subtle privacy pill when blurred (keeps modesty messaging crystal clear)
+        if (!photoUnlocked) {
+            Surface(
+                color = Color.Black.copy(alpha = 0.44f),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 120.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Lock,
+                        contentDescription = null,
+                        tint = QabiltooGold,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = "Photo blurred · Unlocks on mutual match",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+
+        // Bottom Profile Info + 3 Large Circular Action Buttons (exact Nikah Forever hierarchy)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            // Online / Active status + Full Profile link
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(OnlineStatusGreen)
+                            .border(1.5.dp, Color.White, CircleShape),
+                    )
+                    Text(
+                        text = if (profile.waliActive) "Online · Wali Endorsed" else "Online · Trust ${profile.trustScore}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Surface(
+                    onClick = onViewProfile,
+                    color = Color.White.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(999.dp),
+                ) {
+                    Text(
+                        text = "Full Profile ›",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            // Bold Name, Age
             Text(
                 text = "${profile.displayName}, ${profile.age}",
-                style = MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontSize = 31.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.4).sp,
+                ),
+                color = Color.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+
+            // Profession • City, Country • Sect/Maslak
             Text(
-                text = profile.profession,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.primary,
-                maxLines = 1,
+                text = "${profile.profession} • ${profile.city}, ${profile.country} • $sectDetail",
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = Color.White.copy(alpha = 0.94f),
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+
+            // Secondary quick details (height • marital • namaz)
             Text(
-                text = profile.city,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = "${profile.height} • ${profile.maritalStatus} • ${profile.prayerHabit}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.76f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            TrustScorePill(score = profile.trustScore)
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // 3 Large Circular Action Buttons: Shortlist | Message | Interest
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FullscreenActionCircle(
+                    icon = if (shortlisted) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                    label = if (shortlisted) "Shortlisted" else "Shortlist",
+                    containerColor = ActionShortlistDark.copy(alpha = 0.88f),
+                    iconTint = if (shortlisted) QabiltooGold else Color.White,
+                    borderColor = if (shortlisted) QabiltooGold.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.25f),
+                    testTag = "shortlist_${profile.id}",
+                    onClick = onToggleShortlist,
+                )
+
+                FullscreenActionCircle(
+                    icon = if (photoUnlocked) Icons.Filled.LockOpen else Icons.Filled.ChatBubble,
+                    label = if (photoUnlocked) "Halal Chat" else "Message",
+                    containerColor = ActionMessageBlue,
+                    iconTint = Color.White,
+                    borderColor = Color.White.copy(alpha = 0.20f),
+                    testTag = "open_chat_${profile.id}",
+                    onClick = onMessageClick,
+                )
+
+                FullscreenActionCircle(
+                    icon = when {
+                        proposalSent || photoUnlocked -> Icons.Filled.Check
+                        else -> Icons.Filled.Favorite
+                    },
+                    label = when {
+                        photoUnlocked -> "Matched"
+                        proposalIncoming -> "Review"
+                        proposalSent -> "Sent"
+                        else -> "Interest"
+                    },
+                    containerColor = when {
+                        photoUnlocked || proposalSent -> QabiltooEmerald
+                        else -> ActionInterestRose
+                    },
+                    iconTint = Color.White,
+                    borderColor = Color.White.copy(alpha = 0.20f),
+                    testTag = "send_proposal_${profile.id}",
+                    onClick = onInterestClick,
+                )
+            }
+
+            if (pageIndex < totalCount - 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.55f),
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Swipe up for next profile",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.55f),
+                    )
+                }
+            }
         }
     }
 }
 
+@Composable
+private fun FullscreenActionCircle(
+    icon: ImageVector,
+    label: String,
+    containerColor: Color,
+    iconTint: Color,
+    borderColor: Color,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = containerColor,
+            border = BorderStroke(1.5.dp, borderColor),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .size(60.dp)
+                .testTag(testTag),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = iconTint,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = Color.White,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CompactMemberRow(
     profile: MemberProfile,
@@ -441,7 +952,7 @@ private fun CompactMemberRow(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PrivacyAvatarCard(profile = profile, photoUnlocked = photoUnlocked, size = 56.dp)
+            PrivacyAvatarCard(profile = profile, photoUnlocked = photoUnlocked, size = 58.dp)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = "${profile.displayName}, ${profile.age} · ${profile.height}",
@@ -456,7 +967,10 @@ private fun CompactMemberRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     VerificationBadgeChip(tier = profile.tier)
                     TrustScorePill(score = profile.trustScore)
                 }
@@ -772,235 +1286,4 @@ fun SendProposalDialog(
             }
         },
     )
-}
-
-@Composable
-private fun DiscoverMemberCard(
-    profile: MemberProfile,
-    photoUnlocked: Boolean,
-    shortlisted: Boolean,
-    activeProposal: ProposalItem?,
-    onToggleShortlist: () -> Unit,
-    onViewProfile: () -> Unit,
-    onSendProposal: () -> Unit,
-    onOpenChat: () -> Unit,
-) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onViewProfile)
-            .testTag("member_card_${profile.id}"),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
-        shape = RoundedCornerShape(20.dp),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                PrivacyAvatarCard(
-                    profile = profile,
-                    photoUnlocked = photoUnlocked,
-                    size = 78.dp,
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${profile.displayName}, ${profile.age}",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        IconButton(
-                            onClick = onToggleShortlist,
-                            modifier = Modifier
-                                .size(36.dp)
-                                .testTag("shortlist_${profile.id}"),
-                        ) {
-                            Icon(
-                                imageVector = if (shortlisted) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
-                                contentDescription = if (shortlisted) "Remove from shortlist" else "Add to shortlist",
-                                tint = if (shortlisted) QabiltooGold else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    Text(
-                        text = buildString {
-                            append(profile.profession)
-                            if (profile.income.isNotBlank()) append(" · ${profile.income}")
-                        },
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.LocationOn,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(14.dp),
-                        )
-                        Text(
-                            text = "${profile.city}, ${profile.state.ifBlank { profile.country }} • ${profile.height} • ${profile.maritalStatus}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) {
-                        VerificationBadgeChip(tier = profile.tier)
-                        TrustScorePill(score = profile.trustScore)
-                        if (profile.membershipTier != "Free" && profile.membershipTier.isNotBlank()) {
-                            Surface(
-                                color = QabiltooGold.copy(alpha = 0.20f),
-                                shape = RoundedCornerShape(999.dp),
-                            ) {
-                                Text(
-                                    text = QabiltooSeedMembers.tierDisplayName(profile.membershipTier),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            Text(
-                text = profile.bio,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Diversity3,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.size(16.dp),
-                )
-                val maslakLabel = profile.maslak.takeIf { it.isNotBlank() && it != "Prefer not to say" }
-                Text(
-                    text = buildString {
-                        append(if (profile.waliActive) "Wali Endorsed (${profile.waliRelation})" else "Family Profile (${profile.waliRelation})")
-                        append(" • ${profile.prayerHabit}")
-                        if (maslakLabel != null) append(" • $maslakLabel")
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onViewProfile,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("view_profile_${profile.id}"),
-                ) {
-                    Text("View Profile")
-                }
-
-                when {
-                    photoUnlocked -> {
-                        Button(
-                            onClick = onOpenChat,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("open_chat_${profile.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.ChatBubbleOutline,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Halal Chat")
-                        }
-                    }
-
-                    activeProposal != null && activeProposal.incoming && activeProposal.status == ProposalStatus.PENDING -> {
-                        Button(
-                            onClick = onViewProfile,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("review_incoming_${profile.id}"),
-                        ) {
-                            Text("Review Proposal")
-                        }
-                    }
-
-                    activeProposal != null && activeProposal.status == ProposalStatus.PENDING -> {
-                        OutlinedButton(
-                            onClick = {},
-                            enabled = false,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp),
-                        ) {
-                            Text("Proposal Sent")
-                        }
-                    }
-
-                    else -> {
-                        Button(
-                            onClick = onSendProposal,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("send_proposal_${profile.id}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.FavoriteBorder,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text("Send Proposal")
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

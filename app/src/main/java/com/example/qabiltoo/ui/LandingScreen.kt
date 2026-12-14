@@ -8,9 +8,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -51,6 +55,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -79,6 +84,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.qabiltoo.ExplorePage
 import com.example.qabiltoo.MemberProfile
@@ -94,6 +100,7 @@ fun LandingScreen(
     uiState: QabiltooUiState,
     isSignedIn: Boolean,
     onExploreClick: () -> Unit,
+    onOpenMatchAssistant: () -> Unit,
     onOpenAuth: (Boolean) -> Unit,
     onEditProfileClick: () -> Unit,
     onProfileClick: (String) -> Unit,
@@ -177,6 +184,63 @@ fun LandingScreen(
             }
         }
 
+        // AI Matchmaker Quick Launch Card
+        item {
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onOpenMatchAssistant)
+                    .testTag("landing_open_ai_matchmaker"),
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.2.dp, QabiltooGold.copy(alpha = 0.65f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(QabiltooEmeraldDeep, QabiltooEmerald))),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.AutoAwesome,
+                            contentDescription = stringResource(R.string.cd_ai_matchmaker),
+                            tint = QabiltooGold,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = "Qabiltoo AI Matchmaker",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = "Type simple keywords like maslak, city, or job — get instant profile matches & suggestions.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+
         // Signed-in Sync Error & Account Card
         if (isSignedIn) {
             uiState.syncError?.let { errorMsg ->
@@ -245,12 +309,16 @@ fun LandingScreen(
                 )
                 QabiltooContentData.TRUST_PROMISES.chunked(2).forEach { pair ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Max),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         pair.forEach { promise ->
                             Card(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
                                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
                                 shape = RoundedCornerShape(18.dp),
@@ -453,9 +521,10 @@ fun LandingScreen(
         }
 
         // 7. Blessed Unions / Success Stories Carousel
-        item {
-            val safeIndex = storyIndex.coerceIn(0, (stories.size - 1).coerceAtLeast(0))
-            val currentStory = stories[safeIndex]
+        if (stories.isNotEmpty()) {
+            item {
+                val safeIndex = storyIndex.coerceIn(0, stories.lastIndex)
+                val currentStory = stories[safeIndex]
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 SectionHeaderBlock(
                     arabic = "قصص مباركة",
@@ -545,6 +614,7 @@ fun LandingScreen(
                         }
                     }
                 }
+            }
             }
         }
 
@@ -700,33 +770,18 @@ private fun HeroBannerCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_qabiltoo_mark_1797078057825),
-                        contentDescription = stringResource(R.string.cd_brand_mark),
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape),
+                Column(modifier = Modifier.weight(1f)) {
+                    QabiltooBrandWordmark(dark = true, fontSize = 25.sp)
+                    Text(
+                        text = QabiltooContentData.HERO_ARABIC + " · HALAL MATRIMONY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = QabiltooGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Column {
-                        Text(
-                            text = "Qabiltoo",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = Color.White,
-                        )
-                        Text(
-                            text = QabiltooContentData.HERO_ARABIC + " · HALAL MATRIMONY",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = QabiltooGold,
-                        )
-                    }
                 }
                 if (isSignedIn) {
                     Surface(
@@ -738,7 +793,7 @@ private fun HeroBannerCard(
                             .testTag("home_sign_out_button"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -748,7 +803,13 @@ private fun HeroBannerCard(
                                 tint = Color.White,
                                 modifier = Modifier.size(14.dp),
                             )
-                            Text("Sign Out", style = MaterialTheme.typography.labelSmall, color = Color.White)
+                            Text(
+                                text = "Sign Out",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                 } else {
@@ -765,7 +826,9 @@ private fun HeroBannerCard(
                             style = MaterialTheme.typography.labelMedium,
                             color = QabiltooGold,
                             fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                         )
                     }
                 }
@@ -804,9 +867,10 @@ private fun HeroBannerCard(
                         containerColor = QabiltooGold,
                         contentColor = QabiltooEmeraldDeep,
                     ),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
-                        .weight(1.1f)
+                        .weight(1.15f)
                         .height(48.dp)
                         .testTag("hero_primary_cta"),
                 ) {
@@ -814,6 +878,7 @@ private fun HeroBannerCard(
                         text = if (isSignedIn) "My Profile" else "Create Free Profile",
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -821,6 +886,7 @@ private fun HeroBannerCard(
                     onClick = onSecondaryAction,
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.45f)),
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     shape = RoundedCornerShape(999.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -830,6 +896,7 @@ private fun HeroBannerCard(
                     Text(
                         text = "Meet Members",
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
@@ -900,11 +967,15 @@ private fun SignedInAccountCard(
                     Text(
                         text = uiState.myProfile?.displayName ?: "Complete Your Profile",
                         style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = uiState.currentUserEmail,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 uiState.myProfile?.let { profile ->
@@ -920,13 +991,14 @@ private fun SignedInAccountCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = "Email not verified yet",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.weight(1f),
                         )
                         Row {
                             TextButton(onClick = onRefreshAccountStatus) { Text("Refresh") }
@@ -937,6 +1009,7 @@ private fun SignedInAccountCard(
             }
             OutlinedButton(
                 onClick = onEditProfileClick,
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -945,7 +1018,12 @@ private fun SignedInAccountCard(
             ) {
                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(6.dp))
-                Text("Edit Public Profile & Private Wali Contact")
+                Text(
+                    text = "Edit Public Profile & Private Wali Contact",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                )
             }
         }
     }
@@ -960,20 +1038,56 @@ private fun CommunityStatsStrip() {
             .background(Brush.linearGradient(listOf(QabiltooEmeraldDeep, QabiltooEmerald)))
             .padding(18.dp),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 QabiltooContentData.COMMUNITY_STATS.take(2).forEach { (num, lbl) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Text(text = num, style = MaterialTheme.typography.headlineMedium, color = QabiltooGold, fontWeight = FontWeight.Bold)
-                        Text(text = lbl, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = num,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = QabiltooGold,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.88f),
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 QabiltooContentData.COMMUNITY_STATS.drop(2).forEach { (num, lbl) ->
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
-                        Text(text = num, style = MaterialTheme.typography.headlineMedium, color = QabiltooGold, fontWeight = FontWeight.Bold)
-                        Text(text = lbl, style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.88f))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(horizontal = 4.dp),
+                    ) {
+                        Text(
+                            text = num,
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = QabiltooGold,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = lbl,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.88f),
+                            textAlign = TextAlign.Center,
+                        )
                     }
                 }
             }
@@ -981,6 +1095,7 @@ private fun CommunityStatsStrip() {
                 text = "Figures shown are illustrative sample data",
                 style = MaterialTheme.typography.labelSmall,
                 color = Color.White.copy(alpha = 0.6f),
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -1020,6 +1135,7 @@ private fun SectionHeaderBlock(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FeaturedMemberTile(
     profile: MemberProfile,
@@ -1028,7 +1144,7 @@ private fun FeaturedMemberTile(
 ) {
     Card(
         modifier = Modifier
-            .width(236.dp)
+            .width(260.dp)
             .clickable(onClick = onClick)
             .testTag("featured_card_${profile.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -1044,7 +1160,10 @@ private fun FeaturedMemberTile(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 PrivacyAvatarCard(profile = profile, photoUnlocked = photoUnlocked, size = 62.dp)
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
                     Text(
                         text = "${profile.displayName}, ${profile.age}",
                         style = MaterialTheme.typography.titleMedium,
@@ -1067,7 +1186,10 @@ private fun FeaturedMemberTile(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 VerificationBadgeChip(tier = profile.tier)
                 TrustScorePill(score = profile.trustScore)
             }
@@ -1075,6 +1197,7 @@ private fun FeaturedMemberTile(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun QabiltooFooter(
     newsletterEmail: String,
@@ -1121,9 +1244,10 @@ private fun QabiltooFooter(
             }
 
             // Explore links
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 listOf(
                     ExplorePage.APPROACH to "Approach",
@@ -1138,7 +1262,7 @@ private fun QabiltooFooter(
                         color = QabiltooGold,
                         modifier = Modifier
                             .clickable { onOpenExplorePage(page) }
-                            .padding(vertical = 4.dp),
+                            .padding(horizontal = 2.dp, vertical = 6.dp),
                     )
                 }
             }
@@ -1177,6 +1301,13 @@ private fun QabiltooFooter(
                         onValueChange = onNewsletterEmailChange,
                         placeholder = { Text("your@email.com", color = Color.White.copy(alpha = 0.55f)) },
                         singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = Color.White,
+                            unfocusedTextColor = Color.White,
+                            focusedBorderColor = QabiltooGold,
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            cursorColor = QabiltooGold,
+                        ),
                         shape = RoundedCornerShape(999.dp),
                         modifier = Modifier.weight(1f),
                     )
@@ -1198,19 +1329,16 @@ private fun QabiltooFooter(
             }
 
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    text = "Made with",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.7f),
-                )
                 Icon(Icons.Filled.Favorite, contentDescription = null, tint = QabiltooGold, modifier = Modifier.size(13.dp))
                 Text(
-                    text = "for the Ummah · Privacy · Terms · Halal by design",
+                    text = "Made for the Ummah · Privacy · Terms · Halal by design",
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color.White.copy(alpha = 0.7f),
+                    color = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }

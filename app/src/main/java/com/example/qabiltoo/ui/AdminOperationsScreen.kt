@@ -4,6 +4,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.qabiltoo.ExplorePage
 import com.example.qabiltoo.ModerationReportItem
@@ -54,6 +58,7 @@ import com.example.qabiltoo.VerificationTier
 
 private val ADMIN_TABS = listOf("Overview", "Verifications", "Members", "Moderation", "Stories")
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AdminOperationsScreen(
     uiState: QabiltooUiState,
@@ -95,6 +100,7 @@ fun AdminOperationsScreen(
     var storyCity by rememberSaveable { mutableStateOf("Mumbai") }
     var storyCountry by rememberSaveable { mutableStateOf("India") }
     var storyDate by rememberSaveable { mutableStateOf("May 2025") }
+    var storyError by rememberSaveable { mutableStateOf<String?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
         ExplorePageTopBar(
@@ -280,7 +286,10 @@ fun AdminOperationsScreen(
                             Text(text = "Request Verified & Active or Premium Badge", style = MaterialTheme.typography.titleMedium)
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             FilterChip(
                                 selected = requestedTier == VerificationTier.GREEN,
                                 onClick = { requestedTier = VerificationTier.GREEN },
@@ -317,21 +326,23 @@ fun AdminOperationsScreen(
                             OutlinedButton(
                                 onClick = onOpenProfileEditor,
                                 shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp),
                             ) {
-                                Text("Edit Profile")
+                                Text("Edit Profile", maxLines = 1, softWrap = false)
                             }
                             Button(
                                 onClick = { onSubmitVerification(docSummary, waliNote, requestedTier) },
                                 shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
                                     .weight(1.2f)
                                     .height(48.dp)
                                     .testTag("submit_verification_button"),
                             ) {
-                                Text("Submit Request")
+                                Text("Submit Request", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -366,15 +377,22 @@ fun AdminOperationsScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = "Directory Members (${allMembers.size})", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "Directory Members (${allMembers.size})",
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
                     OutlinedButton(
                         onClick = onImport21Members,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         shape = RoundedCornerShape(12.dp),
                     ) {
-                        Text("Sync 21 to Cloud")
+                        Text("Sync 21", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -393,20 +411,27 @@ fun AdminOperationsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
                                     text = "${member.fullName.ifBlank { member.displayName }}, ${member.age}",
                                     style = MaterialTheme.typography.titleMedium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "${member.profession} · ${member.city} · ${member.maritalStatus}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
                                     VerificationBadgeChip(tier = member.tier)
                                     TrustScorePill(score = member.trustScore)
                                     Surface(
@@ -426,13 +451,18 @@ fun AdminOperationsScreen(
                                                 else -> "Imported"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                         )
                                     }
                                 }
                             }
-                            OutlinedButton(onClick = { onOpenProfile(member.id) }) {
-                                Text("View")
+                            OutlinedButton(
+                                onClick = { onOpenProfile(member.id) },
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                            ) {
+                                Text("View", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -520,14 +550,28 @@ fun AdminOperationsScreen(
                                 modifier = Modifier.weight(1f),
                             )
                         }
+                        storyError?.let { errMsg ->
+                            Text(
+                                text = errMsg,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                         Button(
                             onClick = {
-                                if (storyCouples.trim().length >= 3 && storyTitle.trim().length >= 4 && storyQuote.trim().length >= 8 && storyBody.trim().length >= 20) {
-                                    onPublishStory(storyCouples, storyTitle, storyQuote, storyBody, storyCity, storyCountry, storyDate)
-                                    storyCouples = ""
-                                    storyTitle = ""
-                                    storyQuote = ""
-                                    storyBody = ""
+                                when {
+                                    storyCouples.trim().length < 3 -> storyError = "Enter couple names (at least 3 characters)."
+                                    storyTitle.trim().length < 4 -> storyError = "Enter a story headline (at least 4 characters)."
+                                    storyQuote.trim().length < 8 -> storyError = "Enter a pull quote (at least 8 characters)."
+                                    storyBody.trim().length < 20 -> storyError = "Write at least 20 characters for the full story."
+                                    else -> {
+                                        storyError = null
+                                        onPublishStory(storyCouples, storyTitle, storyQuote, storyBody, storyCity, storyCountry, storyDate)
+                                        storyCouples = ""
+                                        storyTitle = ""
+                                        storyQuote = ""
+                                        storyBody = ""
+                                    }
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
@@ -570,17 +614,28 @@ private fun AdminKpiTile(label: String, value: String, modifier: Modifier = Modi
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
         shape = RoundedCornerShape(16.dp),
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                textAlign = TextAlign.Center,
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
             )
         }
     }
@@ -599,8 +654,18 @@ private fun ModerationReportCard(
         shape = RoundedCornerShape(18.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(text = "Reported: ${report.reportedMemberName}", style = MaterialTheme.typography.titleMedium)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Reported: ${report.reportedMemberName}",
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
                 Surface(
                     color = MaterialTheme.colorScheme.secondaryContainer,
                     shape = RoundedCornerShape(999.dp),
@@ -608,6 +673,8 @@ private fun ModerationReportCard(
                     Text(
                         text = report.status.label,
                         style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        softWrap = false,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
@@ -617,8 +684,16 @@ private fun ModerationReportCard(
             Text(text = "Submitted by ${report.reporterName} · ${report.createdAt}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (report.status == ReportStatus.OPEN) {
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(48.dp)) { Text("Dismiss") }
-                    Button(onClick = onMarkReviewed, modifier = Modifier.weight(1f).height(48.dp)) { Text("Mark Reviewed") }
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text("Dismiss", maxLines = 1, softWrap = false) }
+                    Button(
+                        onClick = onMarkReviewed,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.weight(1f).height(48.dp),
+                    ) { Text("Mark Reviewed", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }
@@ -646,15 +721,22 @@ private fun VerificationQueueCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column {
-                    Text(text = item.memberName, style = MaterialTheme.typography.titleMedium)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = item.memberName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text(
                         text = "${item.city} • ${item.submittedAt}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 VerificationBadgeChip(tier = item.targetTier)

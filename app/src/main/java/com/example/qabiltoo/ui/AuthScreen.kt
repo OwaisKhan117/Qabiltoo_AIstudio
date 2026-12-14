@@ -1,6 +1,5 @@
 package com.example.qabiltoo.ui
 
-import android.util.Patterns
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -8,6 +7,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,19 +18,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,12 +39,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,23 +56,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.credentials.CredentialManager
 import com.example.R
+import com.example.qabiltoo.data.attemptAutoSignIn
+import com.example.qabiltoo.data.onGoogleSignInClicked
 import com.example.ui.theme.QabiltooEmerald
 import com.example.ui.theme.QabiltooEmeraldDeep
 import com.example.ui.theme.QabiltooGold
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AuthScreen(
     initialSignUpMode: Boolean = false,
@@ -95,13 +97,22 @@ fun AuthScreen(
         BackHandler(onBack = onBack)
     }
 
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    val credentialManager = remember(context) { CredentialManager.create(context) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
-    var infoMessage by remember { mutableStateOf<String?>(null) }
+
+    // Silent Google auto-sign-in for previously authorized accounts (GetGoogleIdOption)
+    LaunchedEffect(Unit) {
+        attemptAutoSignIn(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = { errorMessage = null },
+            onUnauthenticated = {},
+            scope = scope,
+        )
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -162,25 +173,18 @@ fun AuthScreen(
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.ic_qabiltoo_mark_1797078057825),
-                                    contentDescription = stringResource(R.string.cd_brand_mark),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(42.dp)
-                                        .clip(CircleShape),
+                            Column(modifier = Modifier.weight(1f)) {
+                                QabiltooBrandWordmark(dark = true, fontSize = 25.sp)
+                                Text(
+                                    text = "HALAL-FIRST MATRIMONY",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = QabiltooGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
-                                Column {
-                                    Text(text = "Qabiltoo", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                                    Text(text = "HALAL-FIRST MATRIMONY", style = MaterialTheme.typography.labelSmall, color = QabiltooGold)
-                                }
                             }
                             Surface(
                                 color = QabiltooGold.copy(alpha = 0.22f),
@@ -191,6 +195,8 @@ fun AuthScreen(
                                     text = "نكاح",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = QabiltooGold,
+                                    maxLines = 1,
+                                    softWrap = false,
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                                 )
                             }
@@ -201,7 +207,7 @@ fun AuthScreen(
                             color = Color.White,
                         )
                         Text(
-                            text = "Privacy-first Muslim matrimony synced with Firebase Auth & Cloud Firestore. Photos stay blurred until mutual acceptance.",
+                            text = "Privacy-first Muslim matrimony synced with Google Sign-In & Cloud Firestore. Photos stay blurred until mutual acceptance.",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.88f),
                         )
@@ -216,15 +222,15 @@ fun AuthScreen(
                 ) {
                     Column(
                         modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
                             FilterChip(
                                 selected = true,
-                                onClick = {
-                                    errorMessage = null
-                                    infoMessage = null
-                                },
+                                onClick = { errorMessage = null },
                                 label = { Text("Sign In") },
                                 modifier = Modifier.testTag("auth_mode_signin"),
                             )
@@ -233,50 +239,21 @@ fun AuthScreen(
                                 onClick = {
                                     isSignUpMode = true
                                     errorMessage = null
-                                    infoMessage = null
                                 },
                                 label = { Text("Create Free Profile") },
                                 modifier = Modifier.testTag("auth_mode_signup"),
                             )
                         }
 
-                        OutlinedTextField(
-                            value = email,
-                            onValueChange = { email = it; errorMessage = null; infoMessage = null },
-                            label = { Text("Email Address") },
-                            leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_email_input"),
+                        Text(
+                            text = "Continue securely with your Google account",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
                         )
-
-                        OutlinedTextField(
-                            value = password,
-                            onValueChange = { password = it; errorMessage = null },
-                            label = { Text("Password") },
-                            leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                            trailingIcon = {
-                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                    Icon(
-                                        imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                        contentDescription = stringResource(R.string.cd_toggle_password),
-                                    )
-                                }
-                            },
-                            visualTransformation = if (passwordVisible) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                            singleLine = true,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("auth_password_input"),
+                        Text(
+                            text = "One-tap verified sign-in keeps your family profile, shortlist, proposals, and Wali-aware messages safely synced across devices.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
 
                         errorMessage?.let { msg ->
@@ -292,105 +269,71 @@ fun AuthScreen(
                             }
                         }
 
-                        infoMessage?.let { msg ->
-                            Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(12.dp)) {
-                                Text(
-                                    text = msg,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                )
-                            }
-                        }
-
                         Button(
                             enabled = !isLoading,
                             onClick = {
-                                val trimmedEmail = email.trim()
-                                if (!Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
-                                    errorMessage = "Please enter a valid email address."
-                                    return@Button
-                                }
-                                if (password.length < 6) {
-                                    errorMessage = "Password must be at least 6 characters."
-                                    return@Button
-                                }
-                                scope.launch {
-                                    isLoading = true
-                                    errorMessage = null
-                                    infoMessage = null
-                                    try {
-                                        Firebase.auth
-                                            .signInWithEmailAndPassword(trimmedEmail, password)
-                                            .await()
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        errorMessage = e.localizedMessage
-                                            ?: "Authentication failed. Please check your credentials."
-                                    } finally {
+                                isLoading = true
+                                errorMessage = null
+                                onGoogleSignInClicked(
+                                    context = context,
+                                    credentialManager = credentialManager,
+                                    onAuthSuccess = {
                                         isLoading = false
-                                    }
-                                }
+                                    },
+                                    onAuthError = { msg ->
+                                        isLoading = false
+                                        errorMessage = msg
+                                    },
+                                    scope = scope,
+                                    onAuthCancelled = {
+                                        isLoading = false
+                                    },
+                                )
                             },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = QabiltooEmerald,
+                                contentColor = Color.White,
+                            ),
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(50.dp)
-                                .testTag("auth_submit_button"),
+                                .height(52.dp)
+                                .testTag("auth_google_signin_button"),
                         ) {
                             if (isLoading) {
                                 CircularProgressIndicator(
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = Color.White,
                                     strokeWidth = 2.dp,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(22.dp),
                                 )
                             } else {
-                                Text("Sign In to Qabiltoo")
+                                Icon(
+                                    imageVector = Icons.Filled.AccountCircle,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Sign in with Google",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                )
                             }
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(
-                                enabled = !isLoading,
-                                onClick = { isSignUpMode = true },
-                                modifier = Modifier.testTag("auth_start_wizard_button"),
-                            ) {
-                                Text("New here? 8-Step Registration")
-                            }
-                            TextButton(
-                                enabled = !isLoading,
-                                onClick = {
-                                    val trimmedEmail = email.trim()
-                                    if (!Patterns.EMAIL_ADDRESS.matcher(trimmedEmail).matches()) {
-                                        errorMessage = "Enter your account email first to reset password."
-                                        return@TextButton
-                                    }
-                                    scope.launch {
-                                        isLoading = true
-                                        errorMessage = null
-                                        try {
-                                            Firebase.auth.sendPasswordResetEmail(trimmedEmail).await()
-                                            infoMessage = "Password reset link sent to $trimmedEmail."
-                                        } catch (e: CancellationException) {
-                                            throw e
-                                        } catch (e: Exception) {
-                                            errorMessage = e.localizedMessage ?: "Could not send reset email."
-                                        } finally {
-                                            isLoading = false
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.testTag("auth_forgot_password_button"),
-                            ) {
-                                Text("Forgot Password?")
-                            }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AuthTrustLine(
+                                icon = Icons.Filled.Lock,
+                                text = "Photos stay blurred until mutual match",
+                            )
+                            AuthTrustLine(
+                                icon = Icons.Filled.Shield,
+                                text = "Private Wali contact stored in an isolated subcollection",
+                            )
+                            AuthTrustLine(
+                                icon = Icons.Filled.CheckCircle,
+                                text = "Verified human moderation & Islamic etiquette",
+                            )
                         }
                     }
                 }
@@ -398,12 +341,18 @@ fun AuthScreen(
                 OutlinedButton(
                     onClick = { isSignUpMode = true },
                     shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                         .testTag("auth_create_profile_cta"),
                 ) {
-                    Text("Begin with Bismillah — Create Free Profile")
+                    Text(
+                        text = "Begin with Bismillah — 8-Step Profile Wizard",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -411,9 +360,33 @@ fun AuthScreen(
                     text = "Need assistance? Contact care@qabiltoo.in",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun AuthTrustLine(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    text: String,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

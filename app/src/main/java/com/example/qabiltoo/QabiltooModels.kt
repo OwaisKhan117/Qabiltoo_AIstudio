@@ -209,6 +209,7 @@ data class QabiltooUiState(
     val selectedProfileId: String? = null,
     val showProfileEditor: Boolean = false,
     val showAdminConsole: Boolean = false,
+    val showMatchAssistant: Boolean = false,
     val searchQuery: String = "",
     val activeFilter: DiscoverFilter = DiscoverFilter.ALL,
     val advancedFilters: AdvancedFilterState = AdvancedFilterState(),

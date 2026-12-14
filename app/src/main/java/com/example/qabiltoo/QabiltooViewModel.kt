@@ -1,10 +1,12 @@
 package com.example.qabiltoo
 
 import android.util.Log
+import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.qabiltoo.data.OperationType
 import com.example.qabiltoo.data.QabiltooFirestoreRepository
+import com.example.qabiltoo.data.clearCredentialsAndSignOut
 import com.example.qabiltoo.data.handleFirestoreError
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -31,6 +33,7 @@ class QabiltooViewModel(
     private val currentUserId: String,
     private val currentUserEmail: String,
     private val initialEmailVerified: Boolean,
+    private val credentialManager: CredentialManager? = null,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(
@@ -281,6 +284,41 @@ class QabiltooViewModel(
                 selectedProfileId = null,
                 activeExplorePage = null,
                 showAdminConsole = false,
+                showMatchAssistant = false,
+            )
+        }
+    }
+
+    fun openMatchAssistant() {
+        _uiState.update {
+            it.copy(
+                showMatchAssistant = true,
+                selectedProfileId = null,
+                activeExplorePage = null,
+                showProfileEditor = false,
+                showAdminConsole = false,
+            )
+        }
+    }
+
+    fun closeMatchAssistant() {
+        _uiState.update { it.copy(showMatchAssistant = false) }
+    }
+
+    fun applyAiSuggestedFilters(filters: AdvancedFilterState, summaryLabel: String) {
+        _uiState.update {
+            it.copy(
+                selectedTab = QabiltooTab.DISCOVER,
+                activeFilter = DiscoverFilter.ALL,
+                searchQuery = "",
+                advancedFilters = filters,
+                showMatchAssistant = false,
+                selectedProfileId = null,
+                statusBanner = if (summaryLabel.isNotBlank()) {
+                    "Discover filtered by AI Matchmaker: $summaryLabel"
+                } else {
+                    "Discover filters updated from AI Matchmaker."
+                },
             )
         }
     }
@@ -292,6 +330,7 @@ class QabiltooViewModel(
                 selectedProfileId = null,
                 showProfileEditor = false,
                 showAdminConsole = false,
+                showMatchAssistant = false,
             )
         }
     }
@@ -307,6 +346,7 @@ class QabiltooViewModel(
                 selectedProfileId = null,
                 activeExplorePage = null,
                 showProfileEditor = false,
+                showMatchAssistant = false,
             )
         }
     }
@@ -335,6 +375,7 @@ class QabiltooViewModel(
                 showProfileEditor = true,
                 activeExplorePage = null,
                 showAdminConsole = false,
+                showMatchAssistant = false,
             )
         }
     }
@@ -845,7 +886,11 @@ class QabiltooViewModel(
                 try {
                     Firebase.auth.currentUser?.delete()?.await()
                 } catch (_: Exception) {
-                    // If recent-login required, sign out cleanly after wiping Firestore profile
+                    // If recent-login required, fall through to sign out cleanly after wiping Firestore profile
+                }
+                if (credentialManager != null) {
+                    clearCredentialsAndSignOut(credentialManager)
+                } else {
                     Firebase.auth.signOut()
                 }
             }
@@ -857,7 +902,11 @@ class QabiltooViewModel(
             syncJobs.forEach { it.cancel() }
             syncJobs.clear()
             withContext(NonCancellable) {
-                Firebase.auth.signOut()
+                if (credentialManager != null) {
+                    clearCredentialsAndSignOut(credentialManager)
+                } else {
+                    Firebase.auth.signOut()
+                }
             }
         }
     }

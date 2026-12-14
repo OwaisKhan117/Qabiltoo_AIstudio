@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -63,6 +65,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.qabiltoo.MemberProfile
@@ -72,6 +76,7 @@ import com.example.qabiltoo.QabiltooContentData
 import com.example.qabiltoo.QabiltooSeedMembers
 import com.example.ui.theme.QabiltooGold
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProfileDetailScreen(
     profile: MemberProfile,
@@ -186,7 +191,10 @@ fun ProfileDetailScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier.testTag("profile_detail_back"),
@@ -200,6 +208,8 @@ fun ProfileDetailScreen(
                     text = profile.displayName,
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -264,6 +274,7 @@ fun ProfileDetailScreen(
                             text = "${profile.displayName}, ${profile.age}",
                             style = MaterialTheme.typography.headlineSmall,
                             color = Color.White,
+                            textAlign = TextAlign.Center,
                         )
                         val location = listOf(profile.city, profile.state, profile.country)
                             .filter { it.isNotBlank() }
@@ -272,15 +283,17 @@ fun ProfileDetailScreen(
                             text = "${profile.profession} • $location",
                             style = MaterialTheme.typography.bodyMedium,
                             color = Color.White.copy(alpha = 0.92f),
+                            textAlign = TextAlign.Center,
                         )
                         Text(
                             text = "${profile.height} · ${profile.maritalStatus} · Managed by ${if (profile.onBehalfOf == "family") "Family" else "Self"}",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.86f),
+                            textAlign = TextAlign.Center,
                         )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             VerificationBadgeChip(tier = profile.tier)
                             if (profile.membershipTier != "Free" && profile.membershipTier.isNotBlank()) {
@@ -293,6 +306,8 @@ fun ProfileDetailScreen(
                                         text = "${QabiltooSeedMembers.tierDisplayName(profile.membershipTier)} Member",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Color.White,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                                     )
                                 }
@@ -474,14 +489,19 @@ fun ProfileDetailScreen(
                                 OutlinedButton(
                                     onClick = { showUnlockDialog = true },
                                     shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(46.dp)
+                                        .height(48.dp)
                                         .testTag("detail_unlock_contact_button"),
                                 ) {
                                     Icon(Icons.Filled.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(6.dp))
-                                    Text("View / Unlock Contact Details")
+                                    Text(
+                                        text = "View / Unlock Contact Details",
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
                         }
@@ -536,6 +556,7 @@ fun ProfileDetailScreen(
                         OutlinedButton(
                             onClick = { onDeclineProposal(activeProposal.id) },
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
@@ -543,11 +564,12 @@ fun ProfileDetailScreen(
                         ) {
                             Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Decline")
+                            Text("Decline", maxLines = 1, softWrap = false)
                         }
                         Button(
                             onClick = { onAcceptProposal(activeProposal.id) },
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier
                                 .weight(1.4f)
                                 .height(50.dp)
@@ -555,7 +577,7 @@ fun ProfileDetailScreen(
                         ) {
                             Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Accept & Unlock")
+                            Text("Accept & Unlock", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                     }
 
@@ -564,11 +586,16 @@ fun ProfileDetailScreen(
                             onClick = {},
                             enabled = false,
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(50.dp),
                         ) {
-                            Text("Proposal Sent • Awaiting Family Response")
+                            Text(
+                                text = "Proposal Sent • Awaiting Family Response",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                     }
 

@@ -14,8 +14,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -85,13 +88,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.qabiltoo.QabiltooSeedMembers
 import com.example.qabiltoo.VerificationTier
 import com.example.qabiltoo.data.QabiltooFirestoreRepository
+import com.example.qabiltoo.data.onGoogleSignInClicked
 import com.example.ui.theme.QabiltooEmerald
 import com.example.ui.theme.QabiltooEmeraldDeep
 import com.example.ui.theme.QabiltooGold
@@ -100,7 +105,6 @@ import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private val STEP_TITLES = listOf(
@@ -126,6 +130,7 @@ fun RegisterWizardScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember(context) { QabiltooFirestoreRepository(context) }
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     var step by rememberSaveable { mutableIntStateOf(1) }
 
@@ -133,15 +138,17 @@ fun RegisterWizardScreen(
     var onBehalfOf by rememberSaveable { mutableStateOf("self") }
     var gender by rememberSaveable { mutableStateOf("female") }
 
-    // Step 2 — Account & Contact
+    // Step 2 — Google Account & Private Contact
     var phone by rememberSaveable { mutableStateOf("") }
-    var email by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var passwordConfirm by rememberSaveable { mutableStateOf("") }
-    var passwordVisible by rememberSaveable { mutableStateOf(false) }
+    var connectedGoogleEmail by rememberSaveable {
+        mutableStateOf(Firebase.auth.currentUser?.email.orEmpty())
+    }
+    var isConnectingGoogle by remember { mutableStateOf(false) }
 
     // Step 3 — Basic Details
-    var fullName by rememberSaveable { mutableStateOf("") }
+    var fullName by rememberSaveable {
+        mutableStateOf(Firebase.auth.currentUser?.displayName.orEmpty())
+    }
     var ageText by rememberSaveable { mutableStateOf("26") }
     var height by rememberSaveable { mutableStateOf("5 ft 5 in") }
     var maritalStatus by rememberSaveable { mutableStateOf("Never Married") }
@@ -206,19 +213,10 @@ fun RegisterWizardScreen(
         1 -> null
         2 -> {
             val digits = phone.filter { it.isDigit() }
-            if (digits.length < 10) {
-                "Please enter a valid 10-digit mobile number."
-            } else if (!Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) {
-                "Please enter a valid email address."
-            } else {
-                val pwErr = QabiltooSeedMembers.passwordIssue(password)
-                if (pwErr != null) {
-                    pwErr
-                } else if (password != passwordConfirm) {
-                    "Passwords do not match."
-                } else {
-                    null
-                }
+            when {
+                Firebase.auth.currentUser == null -> "Please connect your Google account to create your Qabiltoo profile."
+                digits.length < 10 -> "Please enter a valid 10-digit mobile number."
+                else -> null
             }
         }
         3 -> {
@@ -254,15 +252,10 @@ fun RegisterWizardScreen(
             errorMessage = null
             onSignUpInProgressChange(true)
             try {
-                val trimmedEmail = email.trim()
-                val authResult = Firebase.auth
-                    .createUserWithEmailAndPassword(trimmedEmail, password)
-                    .await()
-                try {
-                    authResult.user?.sendEmailVerification()?.await()
-                } catch (_: Exception) {
-                    // Non-blocking
-                }
+                val signedInUser = Firebase.auth.currentUser
+                    ?: error("Please connect your Google account in Step 2 before publishing your profile.")
+                val trimmedEmail = signedInUser.email?.trim().takeIf { !it.isNullOrBlank() }
+                    ?: connectedGoogleEmail.trim().ifBlank { "${signedInUser.uid}@qabiltoo.in" }
 
                 val masked = QabiltooSeedMembers.maskDisplayName(fullName)
                 val fullEducation = listOf(educationLevel, educationDetail.trim())
@@ -363,10 +356,13 @@ fun RegisterWizardScreen(
                 if (step < 8) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             IconButton(
                                 onClick = {
                                     if (step > 1) {
@@ -380,22 +376,26 @@ fun RegisterWizardScreen(
                             ) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                             }
-                            Column {
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Step $step of 7 · ${STEP_TITLES[step - 1]}",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
                                     text = "Begin Your Journey to Nikah",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
                                 )
                             }
                         }
                         TextButton(onClick = onSwitchToSignIn, modifier = Modifier.testTag("wizard_signin_link")) {
-                            Text("Sign In")
+                            Text("Sign In", maxLines = 1, softWrap = false)
                         }
                     }
 
@@ -457,7 +457,9 @@ fun RegisterWizardScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 SelectableIntentCard(
@@ -467,6 +469,7 @@ fun RegisterWizardScreen(
                                     onClick = { onBehalfOf = "self" },
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .testTag("wizard_intent_self"),
                                 )
                                 SelectableIntentCard(
@@ -476,6 +479,7 @@ fun RegisterWizardScreen(
                                     onClick = { onBehalfOf = "family" },
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .testTag("wizard_intent_family"),
                                 )
                             }
@@ -486,7 +490,9 @@ fun RegisterWizardScreen(
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Max),
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 SelectableIntentCard(
@@ -496,6 +502,7 @@ fun RegisterWizardScreen(
                                     onClick = { gender = "female" },
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .testTag("wizard_gender_female"),
                                 )
                                 SelectableIntentCard(
@@ -505,6 +512,7 @@ fun RegisterWizardScreen(
                                     onClick = { gender = "male" },
                                     modifier = Modifier
                                         .weight(1f)
+                                        .fillMaxHeight()
                                         .testTag("wizard_gender_male"),
                                 )
                             }
@@ -512,14 +520,99 @@ fun RegisterWizardScreen(
 
                         2 -> {
                             Text(
-                                text = "Account & Private Contact",
+                                text = "Google Account & Private Contact",
                                 style = MaterialTheme.typography.headlineSmall,
                             )
                             Text(
-                                text = "Your mobile number and email remain private — never displayed on public search cards.",
+                                text = "Connect your Google account for verified sign-in. Your mobile number and email remain private — never shown on public search cards.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
+
+                            val signedInEmail = Firebase.auth.currentUser?.email ?: connectedGoogleEmail
+                            if (Firebase.auth.currentUser != null && signedInEmail.isNotBlank()) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.CheckCircle,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "Google Account Connected",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = signedInEmail,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Button(
+                                    enabled = !isConnectingGoogle,
+                                    onClick = {
+                                        isConnectingGoogle = true
+                                        errorMessage = null
+                                        onSignUpInProgressChange(true)
+                                        onGoogleSignInClicked(
+                                            context = context,
+                                            credentialManager = credentialManager,
+                                            onAuthSuccess = { user ->
+                                                isConnectingGoogle = false
+                                                connectedGoogleEmail = user.email.orEmpty()
+                                                if (fullName.isBlank() && !user.displayName.isNullOrBlank()) {
+                                                    fullName = user.displayName.orEmpty()
+                                                }
+                                            },
+                                            onAuthError = { msg ->
+                                                isConnectingGoogle = false
+                                                onSignUpInProgressChange(false)
+                                                errorMessage = msg
+                                            },
+                                            scope = scope,
+                                            onAuthCancelled = {
+                                                isConnectingGoogle = false
+                                                onSignUpInProgressChange(false)
+                                            },
+                                        )
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = QabiltooEmerald,
+                                        contentColor = Color.White,
+                                    ),
+                                    shape = RoundedCornerShape(14.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .testTag("wizard_google_connect_button"),
+                                ) {
+                                    if (isConnectingGoogle) {
+                                        CircularProgressIndicator(
+                                            color = Color.White,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    } else {
+                                        Icon(Icons.Filled.Email, contentDescription = null)
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text("Sign in with Google to Continue", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+
                             OutlinedTextField(
                                 value = phone,
                                 onValueChange = { phone = it.filter { c -> c.isDigit() || c == '+' || c == ' ' }.take(15); errorMessage = null },
@@ -531,52 +624,6 @@ fun RegisterWizardScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("wizard_phone_input"),
-                            )
-                            OutlinedTextField(
-                                value = email,
-                                onValueChange = { email = it; errorMessage = null },
-                                label = { Text("Email Address") },
-                                leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("wizard_email_input"),
-                            )
-                            OutlinedTextField(
-                                value = password,
-                                onValueChange = { password = it; errorMessage = null },
-                                label = { Text("Password (8+ chars, letter & number)") },
-                                leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                                trailingIcon = {
-                                    IconButton(onClick = { passwordVisible = !passwordVisible }) {
-                                        Icon(
-                                            imageVector = if (passwordVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
-                                            contentDescription = stringResource(R.string.cd_toggle_password),
-                                        )
-                                    }
-                                },
-                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("wizard_password_input"),
-                            )
-                            OutlinedTextField(
-                                value = passwordConfirm,
-                                onValueChange = { passwordConfirm = it; errorMessage = null },
-                                label = { Text("Confirm Password") },
-                                leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
-                                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                                singleLine = true,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("wizard_password_confirm_input"),
                             )
                         }
 
@@ -657,10 +704,14 @@ fun RegisterWizardScreen(
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Open to relocate after nikah", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "Open to relocate after nikah",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 Switch(checked = relocate, onCheckedChange = { relocate = it })
                             }
                         }
@@ -766,10 +817,14 @@ fun RegisterWizardScreen(
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Include Wali from initial family intro", style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = "Include Wali from initial family intro",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 Switch(checked = includeWaliFromStart, onCheckedChange = { includeWaliFromStart = it })
                             }
                         }
@@ -813,6 +868,7 @@ fun RegisterWizardScreen(
                                             "Choose a modest portrait (Optional)"
                                         },
                                         style = MaterialTheme.typography.titleSmall,
+                                        textAlign = TextAlign.Center,
                                     )
                                     OutlinedButton(
                                         onClick = {
@@ -845,10 +901,14 @@ fun RegisterWizardScreen(
                             )
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text("Submit ID verification request now (Free)", style = MaterialTheme.typography.titleSmall)
+                                Text(
+                                    text = "Submit ID verification request now (Free)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    modifier = Modifier.weight(1f),
+                                )
                                 Switch(checked = submitIdNow, onCheckedChange = { submitIdNow = it })
                             }
                             if (submitIdNow) {
@@ -915,17 +975,20 @@ fun RegisterWizardScreen(
                                         text = "بَارَكَ اللَّهُ فِيكَ",
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = QabiltooGold,
+                                        textAlign = TextAlign.Center,
                                     )
                                     Text(
                                         text = "Welcome to Qabiltoo, ${fullName.trim().substringBefore(" ").ifBlank { "Friend" }}!",
                                         style = MaterialTheme.typography.headlineSmall,
                                         color = Color.White,
                                         fontWeight = FontWeight.Bold,
+                                        textAlign = TextAlign.Center,
                                     )
                                     Text(
                                         text = "Your halal profile is live and synced to Cloud Firestore. May Allah bless your search with tranquility and barakah.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = Color.White.copy(alpha = 0.88f),
+                                        textAlign = TextAlign.Center,
                                     )
                                 }
                             }
@@ -976,11 +1039,12 @@ fun RegisterWizardScreen(
                                     step -= 1
                                 },
                                 shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
                                 modifier = Modifier
-                                    .weight(0.9f)
+                                    .weight(0.85f)
                                     .height(50.dp),
                             ) {
-                                Text("Previous")
+                                Text("Previous", maxLines = 1, softWrap = false)
                             }
                         }
                         Button(
@@ -997,8 +1061,9 @@ fun RegisterWizardScreen(
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                             modifier = Modifier
-                                .weight(1.4f)
+                                .weight(1.45f)
                                 .height(50.dp)
                                 .testTag("wizard_next_button"),
                         ) {
@@ -1009,7 +1074,11 @@ fun RegisterWizardScreen(
                                     modifier = Modifier.size(20.dp),
                                 )
                             } else {
-                                Text(if (step == 7) "Create My Halal Profile" else "Continue")
+                                Text(
+                                    text = if (step == 7) "Create My Halal Profile" else "Continue",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                             }
@@ -1049,12 +1118,10 @@ private fun BismillahStepHero() {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Image(
-                    painter = painterResource(id = R.drawable.ic_qabiltoo_mark_1797078057825),
+                    painter = painterResource(id = R.drawable.ic_qabiltoo_rings_mark),
                     contentDescription = stringResource(R.string.cd_brand_mark),
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(CircleShape),
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(38.dp),
                 )
                 Text(text = "بسم الله", style = MaterialTheme.typography.titleLarge, color = QabiltooGold)
             }
