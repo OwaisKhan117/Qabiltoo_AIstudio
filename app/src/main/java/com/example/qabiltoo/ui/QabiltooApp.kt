@@ -49,7 +49,6 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.R
 import com.example.qabiltoo.ExplorePage
-import com.example.qabiltoo.ProposalStatus
 import com.example.qabiltoo.QabiltooTab
 import com.example.qabiltoo.QabiltooUiState
 import com.example.qabiltoo.QabiltooViewModel
@@ -75,19 +74,26 @@ private data class NavDestination(
 fun QabiltooApp(
     auth: FirebaseAuth = Firebase.auth,
 ) {
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val authFlow = remember(auth) { auth.authStateFlow() }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth.currentUser)
     var isCompletingSignUp by remember { mutableStateOf(false) }
     var guestAuthPromptSignUp by rememberSaveable { mutableStateOf<Boolean?>(null) }
+    var showDemoAdminPanel by rememberSaveable { mutableStateOf(false) }
     val user = currentUser
 
     if (user == null || isCompletingSignUp) {
-        if (guestAuthPromptSignUp != null || isCompletingSignUp) {
+        if (showDemoAdminPanel && !isCompletingSignUp) {
+            DemoAdminPanelShell(
+                onExitDemoAdmin = { showDemoAdminPanel = false },
+            )
+        } else if (guestAuthPromptSignUp != null || isCompletingSignUp) {
             AuthScreen(
                 initialSignUpMode = guestAuthPromptSignUp ?: true,
                 onBack = if (isCompletingSignUp) null else {
                     { guestAuthPromptSignUp = null }
                 },
                 onSignUpInProgressChange = { inProgress -> isCompletingSignUp = inProgress },
+                onOpenDemoAdmin = { showDemoAdminPanel = true },
             )
         } else {
             // Guest Public Browsing (zero Firestore reads/listeners while unauthenticated)
@@ -98,6 +104,7 @@ fun QabiltooApp(
     } else {
         LaunchedEffect(user.uid) {
             guestAuthPromptSignUp = null
+            showDemoAdminPanel = false
         }
         // Key composition and ViewModel by uid so sign-out or account switches tear down listeners cleanly
         key(user.uid) {
@@ -114,6 +121,7 @@ fun QabiltooApp(
                             repository = QabiltooFirestoreRepository(db, auth),
                             currentUserId = user.uid,
                             currentUserEmail = user.email.orEmpty(),
+                            currentUserPhone = user.phoneNumber.orEmpty(),
                             initialEmailVerified = user.isEmailVerified,
                             credentialManager = CredentialManager.create(app),
                         )
@@ -127,6 +135,99 @@ fun QabiltooApp(
                 viewModel = viewModel,
                 assistantViewModel = assistantViewModel,
             )
+        }
+    }
+}
+
+/**
+ * Dedicated Demo Admin Account shell accessible from the Sign In screen so administrators
+ * can preview all 3 Unlimited Membership Tracking categories, direct dialing, follow-up updates,
+ * and member profile inspection without modifying live Firestore data.
+ */
+@Composable
+private fun DemoAdminPanelShell(
+    onExitDemoAdmin: () -> Unit,
+) {
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val demoState = remember {
+        QabiltooUiState(
+            currentUserId = "demo_admin_qabiltoo",
+            currentUserEmail = "admin-demo@qabiltoo.in",
+            isAdmin = true,
+            isLoading = false,
+        )
+    }
+    var inspectedProfileId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val contentModifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 680.dp)
+            val inspectedProfile = inspectedProfileId?.let { id ->
+                demoState.allDirectoryProfiles.firstOrNull { it.id == id }
+            }
+
+            if (inspectedProfile != null) {
+                ProfileDetailScreen(
+                    profile = inspectedProfile,
+                    isOwnProfile = false,
+                    isUnlimitedViewer = true,
+                    photoUnlocked = true,
+                    outgoingPhotoRequest = null,
+                    shortlisted = false,
+                    contactUnlocked = true,
+                    activeProposal = null,
+                    onBack = { inspectedProfileId = null },
+                    onEditOwnProfile = {},
+                    onToggleShortlist = {},
+                    onRequestPhoto = {},
+                    onViewContactClick = {},
+                    onSendProposal = {},
+                    onAcceptProposal = {},
+                    onDeclineProposal = {},
+                    onOpenChat = {},
+                    onReportMember = { _, _ -> },
+                    modifier = contentModifier,
+                )
+            } else {
+                AdminOperationsScreen(
+                    uiState = demoState,
+                    isDemoAdminMode = true,
+                    onSubmitVerification = { _, _, _ -> },
+                    onReviewVerification = { _, _ -> },
+                    onResolveReport = { _, _ -> },
+                    onPublishStory = { _, _, _, _, _, _, _ -> },
+                    onUpdateLeadFollowUp = { _, status, _ ->
+                        scope.launch {
+                            snackbarHostState.showSnackbar("Demo follow-up updated to ${status.label}.")
+                        }
+                    },
+                    onManageMemberAccount = { _, tier, membershipTier, active ->
+                        scope.launch {
+                            val statusLabel = if (active) "Active" else "Suspended"
+                            snackbarHostState.showSnackbar("Demo CRM saved: ${tier.label} · $membershipTier · $statusLabel.")
+                        }
+                    },
+                    onImport21Members = {},
+                    onRefreshAdminStatus = {},
+                    onOpenProfileEditor = {},
+                    onOpenProfile = { profileId -> inspectedProfileId = profileId },
+                    onOpenExplorePage = {},
+                    onBack = onExitDemoAdmin,
+                    modifier = contentModifier,
+                )
+            }
         }
     }
 }
@@ -265,7 +366,6 @@ private fun AuthenticatedQabiltooShell(
     assistantViewModel: MatchAssistantViewModel,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val assistantState by assistantViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.statusBanner) {
@@ -276,9 +376,21 @@ private fun AuthenticatedQabiltooShell(
         }
     }
 
-    val pendingIncomingCount = uiState.allProposals.count {
-        it.incoming && it.status == ProposalStatus.PENDING
+    // Unlimited Upgrade Pop-up when a Free member clicks "View Contact"
+    if (uiState.showUnlimitedUpgradeDialog) {
+        val targetMember = uiState.pendingUnlockProfileId?.let { id ->
+            uiState.allDirectoryProfiles.firstOrNull { it.id == id }
+        }
+        UnlimitedUpgradeDialog(
+            memberDisplayName = targetMember?.displayName,
+            onDismiss = viewModel::dismissUnlimitedUpgradeDialog,
+            onTrackPlanInterest = viewModel::trackUnlimitedPlanInterest,
+            onPurchasePlan = viewModel::selectMembershipPlan,
+            onViewAllPlans = { viewModel.openExplorePage(ExplorePage.PRICING) },
+        )
     }
+
+    val matchesBadgeCount = uiState.pendingIncomingCount + uiState.pendingIncomingPhotoRequests.size
     val pendingQueueCount = uiState.verificationQueue.count {
         it.decision == VerificationDecision.PENDING
     }
@@ -293,7 +405,14 @@ private fun AuthenticatedQabiltooShell(
         )
     }
 
-    val showBottomBar = uiState.selectedProfile == null &&
+    var onboardingDismissed by rememberSaveable(uiState.currentUserId) { mutableStateOf(false) }
+    val requiresOnboarding = uiState.hasLoadedMyProfile &&
+        uiState.myProfile == null &&
+        !uiState.isAdmin &&
+        !onboardingDismissed
+
+    val showBottomBar = !requiresOnboarding &&
+        uiState.selectedProfile == null &&
         !uiState.showProfileEditor &&
         !uiState.showAdminConsole &&
         !uiState.showMatchAssistant &&
@@ -309,7 +428,7 @@ private fun AuthenticatedQabiltooShell(
                     destinations.forEach { dest ->
                         val selected = uiState.selectedTab == dest.tab
                         val badgeCount = when (dest.tab) {
-                            QabiltooTab.MATCHES -> pendingIncomingCount
+                            QabiltooTab.MATCHES -> matchesBadgeCount
                             QabiltooTab.PROFILE -> if (uiState.isAdmin) pendingQueueCount else 0
                             else -> 0
                         }
@@ -360,6 +479,18 @@ private fun AuthenticatedQabiltooShell(
             val activeExplore = uiState.activeExplorePage
 
             when {
+                requiresOnboarding -> {
+                    RegisterWizardScreen(
+                        onBack = { onboardingDismissed = true },
+                        onSwitchToSignIn = viewModel::signOut,
+                        onSignUpInProgressChange = { inProgress ->
+                            if (!inProgress) onboardingDismissed = true
+                        },
+                        isOnboardingSignedInUser = true,
+                        modifier = contentModifier,
+                    )
+                }
+
                 uiState.showProfileEditor -> {
                     ProfileEditorOverlay(
                         uiState = uiState,
@@ -370,13 +501,16 @@ private fun AuthenticatedQabiltooShell(
                     )
                 }
 
-                uiState.showAdminConsole -> {
+                uiState.showAdminConsole && uiState.isAdmin -> {
                     AdminOperationsScreen(
                         uiState = uiState,
+                        isDemoAdminMode = false,
                         onSubmitVerification = viewModel::submitVerificationRequest,
                         onReviewVerification = viewModel::reviewVerification,
                         onResolveReport = viewModel::resolveReport,
                         onPublishStory = viewModel::publishSuccessStory,
+                        onUpdateLeadFollowUp = viewModel::updateLeadFollowUp,
+                        onManageMemberAccount = viewModel::adminManageMemberAccount,
                         onImport21Members = viewModel::importAll21MembersToFirestore,
                         onRefreshAdminStatus = viewModel::refreshAccountStatus,
                         onOpenProfileEditor = viewModel::openProfileEditor,
@@ -413,6 +547,8 @@ private fun AuthenticatedQabiltooShell(
                             selectedPlanName = uiState.myPrivateContact?.selectedPlan,
                             isSignedIn = true,
                             onBack = viewModel::closeExplorePage,
+                            onTrackPlanVisit = viewModel::trackUnlimitedPlanVisit,
+                            onTrackPlanInterest = viewModel::trackUnlimitedPlanInterest,
                             onSelectPlan = viewModel::selectMembershipPlan,
                             onRequireAuth = {},
                             modifier = contentModifier,
@@ -433,7 +569,9 @@ private fun AuthenticatedQabiltooShell(
                     ProfileDetailScreen(
                         profile = selectedProfile,
                         isOwnProfile = selectedProfile.id == uiState.currentUserId,
+                        isUnlimitedViewer = uiState.isUnlimitedMember,
                         photoUnlocked = uiState.isPhotoUnlocked(selectedProfile.id),
+                        outgoingPhotoRequest = uiState.photoRequestFor(selectedProfile.id),
                         shortlisted = selectedProfile.id in uiState.shortlistedIds,
                         contactUnlocked = selectedProfile.id in uiState.unlockedContactIds,
                         activeProposal = uiState.proposalFor(selectedProfile.id),
@@ -443,8 +581,8 @@ private fun AuthenticatedQabiltooShell(
                             viewModel.openProfileEditor()
                         },
                         onToggleShortlist = { viewModel.toggleShortlist(selectedProfile.id) },
-                        onUnlockContact = { viewModel.unlockMemberContact(selectedProfile.id) },
-                        onOpenPricing = { viewModel.openExplorePage(ExplorePage.PRICING) },
+                        onRequestPhoto = { viewModel.requestMemberPhoto(selectedProfile.id) },
+                        onViewContactClick = { viewModel.onViewContactClicked(selectedProfile.id) },
                         onSendProposal = { note -> viewModel.sendProposal(selectedProfile.id, note) },
                         onAcceptProposal = viewModel::acceptProposal,
                         onDeclineProposal = viewModel::declineProposal,
@@ -457,11 +595,20 @@ private fun AuthenticatedQabiltooShell(
                                 details = details,
                             )
                         },
+                        isBlocked = selectedProfile.id in uiState.blockedProfileIds,
+                        onToggleBlock = {
+                            if (selectedProfile.id in uiState.blockedProfileIds) {
+                                viewModel.unblockMember(selectedProfile.id)
+                            } else {
+                                viewModel.blockMember(selectedProfile.id)
+                            }
+                        },
                         modifier = contentModifier,
                     )
                 }
 
                 uiState.showMatchAssistant -> {
+                    val assistantState by assistantViewModel.uiState.collectAsStateWithLifecycle()
                     MatchAssistantScreen(
                         appState = uiState,
                         assistantState = assistantState,
@@ -482,6 +629,7 @@ private fun AuthenticatedQabiltooShell(
                         onResetConversation = assistantViewModel::resetConversation,
                         onOpenProfile = viewModel::openProfile,
                         onToggleShortlist = viewModel::toggleShortlist,
+                        onSendProposal = viewModel::sendProposal,
                         onApplyFiltersToDiscover = viewModel::applyAiSuggestedFilters,
                         onBack = viewModel::closeMatchAssistant,
                         modifier = contentModifier,
@@ -490,19 +638,18 @@ private fun AuthenticatedQabiltooShell(
 
                 else -> {
                     when (uiState.selectedTab) {
-                        QabiltooTab.HOME -> LandingScreen(
+                        QabiltooTab.HOME -> MemberHomeDashboard(
                             uiState = uiState,
-                            isSignedIn = true,
-                            onExploreClick = { viewModel.selectTab(QabiltooTab.DISCOVER) },
-                            onOpenMatchAssistant = viewModel::openMatchAssistant,
-                            onOpenAuth = {},
-                            onEditProfileClick = viewModel::openProfileEditor,
-                            onProfileClick = viewModel::openProfile,
-                            onOpenExplorePage = viewModel::openExplorePage,
-                            onRetrySync = viewModel::retrySync,
-                            onRefreshAccountStatus = viewModel::refreshAccountStatus,
-                            onResendVerificationEmail = viewModel::resendEmailVerification,
-                            onSignOut = viewModel::signOut,
+                            onNavigateDiscover = { viewModel.selectTab(QabiltooTab.DISCOVER) },
+                            onNavigateMatches = { viewModel.selectTab(QabiltooTab.MATCHES) },
+                            onNavigateChat = { viewModel.selectTab(QabiltooTab.CHAT) },
+                            onNavigateProfile = { viewModel.selectTab(QabiltooTab.PROFILE) },
+                            onOpenAiMatchmaker = viewModel::openMatchAssistant,
+                            onOpenPricing = { viewModel.openExplorePage(ExplorePage.PRICING) },
+                            onOpenProfileEditor = viewModel::openProfileEditor,
+                            onRespondPhotoRequest = viewModel::respondToPhotoRequest,
+                            onOpenAdminConsole = viewModel::openAdminConsole,
+                            onOpenProfile = viewModel::openProfile,
                             modifier = contentModifier,
                         )
 
@@ -524,6 +671,7 @@ private fun AuthenticatedQabiltooShell(
                             uiState = uiState,
                             onAcceptProposal = viewModel::acceptProposal,
                             onDeclineProposal = viewModel::declineProposal,
+                            onRespondPhotoRequest = viewModel::respondToPhotoRequest,
                             onProfileClick = viewModel::openProfile,
                             onOpenChat = viewModel::selectChatThread,
                             modifier = contentModifier,
@@ -541,6 +689,7 @@ private fun AuthenticatedQabiltooShell(
                         QabiltooTab.PROFILE -> MemberProfileTabScreen(
                             uiState = uiState,
                             onEditProfile = viewModel::openProfileEditor,
+                            onUpdatePhotos = viewModel::updateMyPhotosAndPrivacy,
                             onPreviewPublicProfile = viewModel::openProfile,
                             onSubmitVerification = viewModel::submitVerificationRequest,
                             onOpenExplorePage = viewModel::openExplorePage,
@@ -552,6 +701,13 @@ private fun AuthenticatedQabiltooShell(
                         )
                     }
                 }
+            }
+
+            uiState.proposalCelebrationMemberName?.let { recipientName ->
+                ProposalSent3DCelebrationOverlay(
+                    memberDisplayName = recipientName,
+                    onDismiss = viewModel::dismissProposalCelebration,
+                )
             }
         }
     }

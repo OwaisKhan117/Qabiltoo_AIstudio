@@ -144,7 +144,7 @@ object QabiltooSeedMembers {
         "Silver" -> "Platinum"
         "Gold" -> "Diamond"
         "Assisted" -> "Assisted"
-        "Unlimited" -> "Premium"
+        "Unlimited" -> "Unlimited"
         else -> tier
     }
 
@@ -1059,7 +1059,46 @@ object QabiltooSeedMembers {
             role = "admin",
             isSeededDemo = true,
         ),
-    )
+    ).map { enrichBackgroundDefaults(it) }
+
+    private fun enrichBackgroundDefaults(member: MemberProfile): MemberProfile {
+        val surname = member.fullName.trim().substringAfterLast(" ", "")
+        val nationality = when {
+            member.country.equals("United Kingdom", ignoreCase = true) -> "British"
+            member.country.equals("Canada", ignoreCase = true) -> "Canadian"
+            member.country.equals("United Arab Emirates", ignoreCase = true) -> "Emirati / NRI"
+            member.country.equals("Saudi Arabia", ignoreCase = true) -> "Saudi"
+            else -> "Indian"
+        }
+        val motherTongue = when {
+            member.city.equals("Kolkata", ignoreCase = true) -> "Bengali"
+            member.city.equals("Ahmedabad", ignoreCase = true) || surname.equals("Patel", ignoreCase = true) -> "Gujarati"
+            member.city.equals("Chennai", ignoreCase = true) || member.id == "seed_f9" -> "Tamil"
+            member.city.equals("Hyderabad", ignoreCase = true) -> "Dakhni"
+            member.country.equals("United Kingdom", ignoreCase = true) -> "English"
+            else -> "Urdu"
+        }
+        val ethnicity = when {
+            member.country.equals("United Kingdom", ignoreCase = true) -> "British Asian"
+            member.country.equals("United Arab Emirates", ignoreCase = true) -> "South Asian / NRI"
+            member.city.equals("Kolkata", ignoreCase = true) -> "Bengali"
+            member.city.equals("Ahmedabad", ignoreCase = true) -> "Gujarati"
+            member.city in listOf("Hyderabad", "Bengaluru", "Chennai") -> "South Indian / Deccani"
+            else -> "North Indian / South Asian"
+        }
+        val caste = when (surname) {
+            in WorldLocationData.CASTE_OPTIONS -> surname
+            "Siddique" -> "Siddiqui"
+            "Faruqi" -> "Farooqui"
+            else -> "Sheikh"
+        }
+        return member.copy(
+            nationality = nationality,
+            motherTongue = motherTongue,
+            ethnicity = ethnicity,
+            caste = caste,
+        )
+    }
 
     val MATCHMAKING_MEMBERS: List<MemberProfile> = ALL_21_MEMBERS.filter { it.role != "admin" }
 }

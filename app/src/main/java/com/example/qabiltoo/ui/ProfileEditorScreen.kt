@@ -25,11 +25,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Diversity3
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,6 +46,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,6 +62,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.qabiltoo.QabiltooSeedMembers
 import com.example.qabiltoo.QabiltooUiState
+import com.example.qabiltoo.WorldLocationData
+import com.example.qabiltoo.data.PhoneAuthHelper
+import com.example.ui.theme.QabiltooGold
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -74,6 +81,7 @@ fun ProfileEditorOverlay(
         onBehalfOf: String,
         city: String,
         state: String,
+        country: String,
         profession: String,
         education: String,
         income: String,
@@ -91,8 +99,18 @@ fun ProfileEditorOverlay(
         bio: String,
         partnerPreference: String,
         familySummary: String,
+        fatherName: String,
+        motherName: String,
+        brothersCount: Int,
+        sistersCount: Int,
+        fatherOccupation: String,
+        fatherOccupationOther: String,
+        photoGallery: List<String>,
+        photoPrivacy: String,
+        phoneCountryCode: String,
         phone: String,
         waliName: String,
+        waliCountryCode: String,
         waliPhone: String,
         contactVisibility: String,
         includeWaliFromStart: Boolean,
@@ -108,6 +126,11 @@ fun ProfileEditorOverlay(
     val contactKey = contact?.updatedAt?.seconds ?: contact?.userId ?: "new_contact"
     val genderLocked = existing != null
 
+    // Section 0: Multiple Profile Photos & Privacy
+    var photoGallery by remember(profileKey) { mutableStateOf(existing?.photoGallery.orEmpty()) }
+    var photoPrivacy by rememberSaveable(profileKey) { mutableStateOf(existing?.photoPrivacy ?: "mutual_or_approved") }
+
+    // Section 1: Basic Information & Worldwide Location
     var fullName by rememberSaveable(profileKey) { mutableStateOf(existing?.fullName ?: existing?.displayName ?: "") }
     var ageText by rememberSaveable(profileKey) { mutableStateOf((existing?.age ?: 26).toString()) }
     var gender by rememberSaveable(profileKey) { mutableStateOf(existing?.gender ?: "female") }
@@ -115,20 +138,14 @@ fun ProfileEditorOverlay(
     var maritalStatus by rememberSaveable(profileKey) { mutableStateOf(existing?.maritalStatus ?: "Never Married") }
     var onBehalfOf by rememberSaveable(profileKey) { mutableStateOf(existing?.onBehalfOf ?: "self") }
 
-    val initialState = remember(profileKey) {
-        val raw = existing?.state.orEmpty()
-        when {
-            raw.equals("Delhi", ignoreCase = true) -> "Delhi (NCT)"
-            raw.isNotBlank() && raw in QabiltooSeedMembers.STATE_NAMES -> raw
-            else -> "Telangana"
-        }
-    }
-    var state by rememberSaveable(profileKey) { mutableStateOf(initialState) }
+    var country by rememberSaveable(profileKey) { mutableStateOf(existing?.country?.ifBlank { "India" } ?: "India") }
+    var state by rememberSaveable(profileKey) { mutableStateOf(existing?.state?.ifBlank { "Telangana" } ?: "Telangana") }
     var city by rememberSaveable(profileKey) { mutableStateOf(existing?.city?.ifBlank { "Hyderabad" } ?: "Hyderabad") }
     var profession by rememberSaveable(profileKey) { mutableStateOf(existing?.profession ?: "") }
     var education by rememberSaveable(profileKey) { mutableStateOf(existing?.education ?: "Bachelor") }
     var income by rememberSaveable(profileKey) { mutableStateOf(existing?.income ?: "₹10–15 LPA") }
 
+    // Section 2: Religious & Deen
     var sect by rememberSaveable(profileKey) { mutableStateOf(existing?.sect?.ifBlank { "Sunni" } ?: "Sunni") }
     var religiousLevel by rememberSaveable(profileKey) { mutableStateOf(existing?.religiousLevel?.ifBlank { "Practicing" } ?: "Practicing") }
     var maslak by rememberSaveable(profileKey) { mutableStateOf(existing?.maslak ?: "Deobandi") }
@@ -143,16 +160,47 @@ fun ProfileEditorOverlay(
     var partnerPreference by rememberSaveable(profileKey) { mutableStateOf(existing?.partnerPreference ?: "") }
     var familySummary by rememberSaveable(profileKey) { mutableStateOf(existing?.familySummary ?: "") }
 
-    var phone by rememberSaveable(contactKey) { mutableStateOf(contact?.phone ?: "") }
+    // Dedicated Family Details Section
+    var fatherName by rememberSaveable(profileKey) { mutableStateOf(existing?.fatherName ?: "") }
+    var motherName by rememberSaveable(profileKey) { mutableStateOf(existing?.motherName ?: "") }
+    var brothersCount by rememberSaveable(profileKey) { mutableIntStateOf(existing?.brothersCount ?: 0) }
+    var sistersCount by rememberSaveable(profileKey) { mutableIntStateOf(existing?.sistersCount ?: 0) }
+    var fatherOccupation by rememberSaveable(profileKey) {
+        mutableStateOf(existing?.fatherOccupation?.ifBlank { "Business" } ?: "Business")
+    }
+    var fatherOccupationOther by rememberSaveable(profileKey) { mutableStateOf(existing?.fatherOccupationOther ?: "") }
+
+    // Section 4: Wali & International Contact Privacy
+    val initialUserPhone = remember(contactKey, uiState.currentUserPhone) {
+        val raw = contact?.phone?.takeIf { it.isNotBlank() } ?: uiState.currentUserPhone
+        val fallbackCode = contact?.phoneCountryCode?.ifBlank { "+91" } ?: "+91"
+        WorldLocationData.splitInternationalPhone(raw, fallbackCode)
+    }
+    var phoneCountryCode by rememberSaveable(contactKey) {
+        mutableStateOf(initialUserPhone.first)
+    }
+    var phone by rememberSaveable(contactKey) {
+        mutableStateOf(initialUserPhone.second)
+    }
     var waliName by rememberSaveable(contactKey) { mutableStateOf(contact?.waliName ?: "") }
-    var waliPhone by rememberSaveable(contactKey) { mutableStateOf(contact?.waliPhone ?: "") }
+    val initialWaliPhone = remember(contactKey) {
+        val fallbackCode = contact?.waliCountryCode?.ifBlank { "+91" } ?: "+91"
+        WorldLocationData.splitInternationalPhone(contact?.waliPhone, fallbackCode)
+    }
+    var waliCountryCode by rememberSaveable(contactKey) {
+        mutableStateOf(initialWaliPhone.first)
+    }
+    var waliPhone by rememberSaveable(contactKey) {
+        mutableStateOf(initialWaliPhone.second)
+    }
     var contactVisibility by rememberSaveable(contactKey) {
         mutableStateOf(contact?.contactVisibility ?: existing?.contactVisibility ?: "after_accept")
     }
     var includeWali by rememberSaveable(contactKey) { mutableStateOf(contact?.includeWaliFromStart ?: true) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    val availableCities = remember(state) { QabiltooSeedMembers.citiesForState(state) }
+    val availableStates = remember(country) { WorldLocationData.statesForCountry(country) }
+    val availableCities = remember(country, state) { WorldLocationData.citiesFor(country, state) }
 
     if (showDeleteConfirm) {
         AlertDialog(
@@ -222,8 +270,25 @@ fun ProfileEditorOverlay(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Section 1: Basic Information
-            EditorSectionHeader("1. Basic Information")
+            // Section 0: Multiple Profile Photos & Privacy
+            EditorSectionHeader("Profile Photos (2–3) & Privacy")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                MultiPhotoGalleryManager(
+                    photos = photoGallery,
+                    photoPrivacy = photoPrivacy,
+                    onPhotosChange = { photoGallery = it },
+                    onPrivacyChange = { photoPrivacy = it },
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+
+            // Section 1: Basic Information & Worldwide Location
+            EditorSectionHeader("1. Basic Information & Location")
 
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -337,43 +402,42 @@ fun ProfileEditorOverlay(
                 }
             }
 
-            Text(text = "State / Region (India & NRI)", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(QabiltooSeedMembers.STATE_NAMES) { st ->
-                    FilterChip(
-                        selected = state == st,
-                        onClick = {
-                            state = st
-                            val cities = QabiltooSeedMembers.citiesForState(st)
-                            if (cities.isNotEmpty() && city !in cities) {
-                                city = cities.first()
-                            }
-                        },
-                        label = { Text(st) },
-                    )
-                }
-            }
-
-            if (availableCities.isNotEmpty()) {
-                Text(text = "City in $state", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(availableCities) { c ->
-                        FilterChip(
-                            selected = city.equals(c, ignoreCase = true),
-                            onClick = { city = c },
-                            label = { Text(c) },
-                        )
+            SearchableLocationField(
+                label = "Country",
+                value = country,
+                options = WorldLocationData.countryNames,
+                placeholder = "Search Country (India, UAE, Saudi Arabia, UK...)",
+                onSelected = { pickedCountry ->
+                    country = pickedCountry
+                    val nextStates = WorldLocationData.statesForCountry(pickedCountry)
+                    val nextState = nextStates.firstOrNull().orEmpty()
+                    state = nextState
+                    val nextCities = WorldLocationData.citiesFor(pickedCountry, nextState)
+                    city = nextCities.firstOrNull().orEmpty()
+                },
+                testTagName = "editor_country_picker",
+            )
+            SearchableLocationField(
+                label = "State / Province / Region",
+                value = state,
+                options = availableStates,
+                placeholder = "Search State or Region",
+                onSelected = { pickedState ->
+                    state = pickedState
+                    val nextCities = WorldLocationData.citiesFor(country, pickedState)
+                    if (nextCities.isNotEmpty() && city !in nextCities) {
+                        city = nextCities.first()
                     }
-                }
-            }
-
-            OutlinedTextField(
+                },
+                testTagName = "editor_state_picker",
+            )
+            SearchableLocationField(
+                label = "City / Town",
                 value = city,
-                onValueChange = { city = it },
-                label = { Text("City / Town") },
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
+                options = availableCities,
+                placeholder = "Search City or type custom location",
+                onSelected = { city = it },
+                testTagName = "editor_city_picker",
             )
 
             // Section 2: Religious & Deen Profile
@@ -457,8 +521,8 @@ fun ProfileEditorOverlay(
                 }
             }
 
-            // Section 3: Education, Career & Family
-            EditorSectionHeader("3. Education, Career & Family")
+            // Section 3: Education & Career
+            EditorSectionHeader("3. Education, Career & Partner Preferences")
 
             Text(text = "Education Level", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -511,28 +575,19 @@ fun ProfileEditorOverlay(
 
             OutlinedTextField(
                 value = bio,
-                onValueChange = { bio = it },
-                label = { Text("About You (help families know you)") },
-                minLines = 3,
+                onValueChange = { bio = it.take(600) },
+                label = { Text("About You") },
+                minLines = 2,
                 maxLines = 4,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(
                 value = partnerPreference,
-                onValueChange = { partnerPreference = it },
-                label = { Text("What I'm Looking For (Partner Preference)") },
+                onValueChange = { partnerPreference = it.take(600) },
+                label = { Text("What are you looking for in a partner? (No min length)") },
                 minLines = 2,
                 maxLines = 4,
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth(),
-            )
-            OutlinedTextField(
-                value = familySummary,
-                onValueChange = { familySummary = it },
-                label = { Text("Family Background") },
-                minLines = 2,
-                maxLines = 3,
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -550,8 +605,111 @@ fun ProfileEditorOverlay(
                 Switch(checked = openToRelocate, onCheckedChange = { openToRelocate = it })
             }
 
-            // Section 4: Wali & Contact Privacy
-            EditorSectionHeader("4. Wali Guardian & Contact Privacy")
+            // Section 4: Dedicated Family Details Section
+            EditorSectionHeader("4. Family Details")
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+                ),
+                border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Filled.Diversity3, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text(
+                            text = "Parents, Siblings & Father's Occupation",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                    OutlinedTextField(
+                        value = fatherName,
+                        onValueChange = { fatherName = it.take(80) },
+                        label = { Text("Father's Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_father_name_input"),
+                    )
+                    OutlinedTextField(
+                        value = motherName,
+                        onValueChange = { motherName = it.take(80) },
+                        label = { Text("Mother's Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_mother_name_input"),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        SiblingCounterCard(
+                            label = "Brothers",
+                            count = brothersCount,
+                            onDecrement = { if (brothersCount > 0) brothersCount -= 1 },
+                            onIncrement = { if (brothersCount < 10) brothersCount += 1 },
+                            modifier = Modifier.weight(1f),
+                        )
+                        SiblingCounterCard(
+                            label = "Sisters",
+                            count = sistersCount,
+                            onDecrement = { if (sistersCount > 0) sistersCount -= 1 },
+                            onIncrement = { if (sistersCount < 10) sistersCount += 1 },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Text(
+                        text = "Father's Occupation",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        WorldLocationData.FATHER_OCCUPATION_OPTIONS.forEach { occ ->
+                            FilterChip(
+                                selected = fatherOccupation == occ,
+                                onClick = { fatherOccupation = occ },
+                                label = { Text(occ) },
+                            )
+                        }
+                    }
+                    if (fatherOccupation == "Other") {
+                        OutlinedTextField(
+                            value = fatherOccupationOther,
+                            onValueChange = { fatherOccupationOther = it.take(80) },
+                            label = { Text("Specify Father's Occupation") },
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    OutlinedTextField(
+                        value = familySummary,
+                        onValueChange = { familySummary = it.take(400) },
+                        label = { Text("Family Background Notes") },
+                        minLines = 2,
+                        maxLines = 3,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // Section 5: Wali & Contact Privacy with International Country Codes
+            EditorSectionHeader("5. Wali Guardian & International Contact")
 
             Text(text = "Wali / Guardian Relation", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -564,15 +722,27 @@ fun ProfileEditorOverlay(
                 }
             }
 
-            OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it },
-                label = { Text("Private Mobile Number") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CountryCodePickerButton(
+                    selectedDialCode = phoneCountryCode,
+                    onSelectCountry = { phoneCountryCode = it.dialCode },
+                    testTagName = "editor_phone_country_code",
+                )
+                OutlinedTextField(
+                    value = phone,
+                    onValueChange = { phone = it.filter { c -> c.isDigit() || c == ' ' }.take(15) },
+                    label = { Text("Private Mobile Number") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
             OutlinedTextField(
                 value = waliName,
                 onValueChange = { waliName = it },
@@ -581,15 +751,26 @@ fun ProfileEditorOverlay(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
-                value = waliPhone,
-                onValueChange = { waliPhone = it },
-                label = { Text("Wali / Guardian Phone (Masked on Profile)") },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                singleLine = true,
-                shape = RoundedCornerShape(14.dp),
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-            )
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CountryCodePickerButton(
+                    selectedDialCode = waliCountryCode,
+                    onSelectCountry = { waliCountryCode = it.dialCode },
+                    testTagName = "editor_wali_country_code",
+                )
+                OutlinedTextField(
+                    value = waliPhone,
+                    onValueChange = { waliPhone = it.filter { c -> c.isDigit() || c == ' ' }.take(15) },
+                    label = { Text("Wali / Guardian Phone") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
             Text(
                 text = "Who can see your contact details?",
@@ -667,6 +848,12 @@ fun ProfileEditorOverlay(
                 val masked = QabiltooSeedMembers.maskDisplayName(cleanFull)
                 val normalizedState = if (state == "Delhi (NCT)") "Delhi" else state
                 val combinedSect = "$sect • $religiousLevel"
+                val formattedPhone = phone.trim().takeIf { it.isNotBlank() }?.let {
+                    PhoneAuthHelper.formatE164(phoneCountryCode, it)
+                }.orEmpty()
+                val formattedWaliPhone = waliPhone.trim().takeIf { it.isNotBlank() }?.let {
+                    PhoneAuthHelper.formatE164(waliCountryCode, it)
+                }.orEmpty()
                 onSave(
                     masked,
                     cleanFull,
@@ -677,6 +864,7 @@ fun ProfileEditorOverlay(
                     onBehalfOf,
                     city.trim().ifBlank { "Hyderabad" },
                     normalizedState,
+                    country.trim().ifBlank { "India" },
                     profession.trim().ifBlank { "Professional" },
                     education.trim().ifBlank { "Bachelor" },
                     income,
@@ -694,9 +882,19 @@ fun ProfileEditorOverlay(
                     bio.trim().ifBlank { "Seeking a sincere, family-oriented nikah rooted in faith." },
                     partnerPreference.trim(),
                     familySummary.trim().ifBlank { "Respectful Muslim family welcoming serious introductions." },
-                    phone.trim(),
+                    fatherName.trim(),
+                    motherName.trim(),
+                    brothersCount,
+                    sistersCount,
+                    fatherOccupation,
+                    if (fatherOccupation == "Other") fatherOccupationOther.trim() else "",
+                    photoGallery,
+                    photoPrivacy,
+                    phoneCountryCode,
+                    formattedPhone,
                     waliName.trim(),
-                    waliPhone.trim(),
+                    waliCountryCode,
+                    formattedWaliPhone,
                     contactVisibility,
                     includeWali,
                 )
@@ -707,7 +905,7 @@ fun ProfileEditorOverlay(
                 .height(50.dp)
                 .testTag("editor_save_button"),
         ) {
-            Text("Save to Cloud Firestore")
+            Text("Save Profile Changes")
         }
     }
 }

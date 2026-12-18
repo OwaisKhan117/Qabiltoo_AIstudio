@@ -2,7 +2,10 @@ package com.example.qabiltoo.data
 
 import android.content.Context
 import com.example.R
+import com.example.qabiltoo.LeadFollowUpStatus
+import com.example.qabiltoo.MembershipPlan
 import com.example.qabiltoo.ReportStatus
+import com.example.qabiltoo.UnlimitedLeadStage
 import com.example.qabiltoo.VerificationQueueItem
 import com.example.qabiltoo.VerificationTier
 import com.google.firebase.Firebase
@@ -14,9 +17,18 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
 class QabiltooFirestoreRepository(
     private val db: FirebaseFirestore,
@@ -33,9 +45,19 @@ class QabiltooFirestoreRepository(
 
     // --- Real-Time Streams (Aligned 1:1 with firestore.rules allow list predicates) ---
 
-    fun observeActiveProfiles(): Flow<List<ProfileDoc>> =
-        db.collection("profiles")
-            .whereEqualTo("active", true)
+    fun observeActiveProfiles(
+        myGender: String? = null,
+        isAdmin: Boolean = false,
+    ): Flow<List<ProfileDoc>> {
+        val baseQuery = db.collection("profiles").whereEqualTo("active", true)
+        val targetedQuery = if (!isAdmin && myGender.equals("male", ignoreCase = true)) {
+            baseQuery.whereEqualTo("gender", "female")
+        } else if (!isAdmin && myGender.equals("female", ignoreCase = true)) {
+            baseQuery.whereEqualTo("gender", "male")
+        } else {
+            baseQuery
+        }
+        return targetedQuery
             .snapshots()
             .map { snapshot ->
                 snapshot.toObjects(
@@ -43,6 +65,18 @@ class QabiltooFirestoreRepository(
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
                 ).sortedByDescending { it.trustScore }
             }
+            .flowOn(Dispatchers.Default)
+    }
+
+    fun observeBlockedProfileIds(userId: String): Flow<Set<String>> =
+        db.collection("users")
+            .document(userId)
+            .collection("blocked")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.documents.mapTo(HashSet(snapshot.size())) { it.id }
+            }
+            .flowOn(Dispatchers.Default)
 
     fun observeMyProfile(userId: String): Flow<ProfileDoc?> =
         db.collection("profiles")
@@ -58,6 +92,7 @@ class QabiltooFirestoreRepository(
                     null
                 }
             }
+            .flowOn(Dispatchers.Default)
 
     fun observeMyPrivateContact(userId: String): Flow<PrivateContactDoc?> =
         db.collection("users")
@@ -75,6 +110,7 @@ class QabiltooFirestoreRepository(
                     null
                 }
             }
+            .flowOn(Dispatchers.Default)
 
     fun observeMyProposals(userId: String): Flow<List<ProposalDoc>> =
         db.collection("proposals")
@@ -86,6 +122,19 @@ class QabiltooFirestoreRepository(
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
                 ).sortedByDescending { it.createdAt ?: Timestamp.now() }
             }
+            .flowOn(Dispatchers.Default)
+
+    fun observeMyPhotoRequests(userId: String): Flow<List<PhotoRequestDoc>> =
+        db.collection("photoRequests")
+            .whereArrayContains("participantUids", userId)
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    PhotoRequestDoc::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp.now() }
+            }
+            .flowOn(Dispatchers.Default)
 
     fun observeMyMatches(userId: String): Flow<List<MatchDoc>> =
         db.collection("matches")
@@ -97,6 +146,7 @@ class QabiltooFirestoreRepository(
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
                 ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp.now() }
             }
+            .flowOn(Dispatchers.Default)
 
     fun observeMatchMessages(matchId: String, currentUserId: String): Flow<List<ChatMessageDoc>> =
         db.collection("matches")
@@ -110,6 +160,7 @@ class QabiltooFirestoreRepository(
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
                 ).sortedBy { it.createdAt ?: Timestamp.now() }
             }
+            .flowOn(Dispatchers.Default)
 
     fun observeVerificationQueue(userId: String, isAdmin: Boolean): Flow<List<VerificationRequestDoc>> {
         val query = if (isAdmin) {
@@ -122,7 +173,7 @@ class QabiltooFirestoreRepository(
                 VerificationRequestDoc::class.java,
                 DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
             ).sortedByDescending { it.createdAt ?: Timestamp.now() }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     fun observeModerationReports(userId: String, isAdmin: Boolean): Flow<List<ModerationReportDoc>> {
@@ -136,7 +187,7 @@ class QabiltooFirestoreRepository(
                 ModerationReportDoc::class.java,
                 DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
             ).sortedByDescending { it.createdAt ?: Timestamp.now() }
-        }
+        }.flowOn(Dispatchers.Default)
     }
 
     fun observeApprovedStories(): Flow<List<SuccessStoryDoc>> =
@@ -149,16 +200,29 @@ class QabiltooFirestoreRepository(
                     DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
                 ).sortedByDescending { it.createdAt ?: Timestamp.now() }
             }
+            .flowOn(Dispatchers.Default)
 
-    suspend fun checkIsAdmin(userId: String): Boolean {
+    /** Admin-only real-time stream of Unlimited Membership Visitors, Interested Members, and Purchased Members. */
+    fun observeAllUnlimitedLeads(): Flow<List<UnlimitedLeadDoc>> =
+        db.collection("unlimitedLeads")
+            .snapshots()
+            .map { snapshot ->
+                snapshot.toObjects(
+                    UnlimitedLeadDoc::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+                ).sortedByDescending { it.activityAt ?: it.updatedAt ?: it.createdAt ?: Timestamp.now() }
+            }
+            .flowOn(Dispatchers.Default)
+
+    suspend fun checkIsAdmin(userId: String): Boolean = withContext(Dispatchers.IO) {
         val currentUser = auth.currentUser
         if (currentUser != null &&
             currentUser.email.equals("mohdowaiskhan15@gmail.com", ignoreCase = true) &&
             currentUser.isEmailVerified
         ) {
-            return true
+            return@withContext true
         }
-        return try {
+        try {
             db.collection("admins").document(userId).get().await().exists()
         } catch (e: CancellationException) {
             throw e
@@ -199,15 +263,32 @@ class QabiltooFirestoreRepository(
         bio: String,
         partnerPreference: String = "",
         familySummary: String,
+        fatherName: String = "",
+        motherName: String = "",
+        brothersCount: Int = 0,
+        sistersCount: Int = 0,
+        fatherOccupation: String = "",
+        fatherOccupationOther: String = "",
+        photoGallery: List<String> = emptyList(),
+        photoPrivacy: String = "mutual_or_approved",
+        phoneCountryCode: String = "+91",
         phone: String?,
         waliName: String?,
+        waliCountryCode: String = "+91",
         waliPhone: String? = null,
         contactVisibility: String = "after_accept",
         includeWaliFromStart: Boolean = true,
-    ): Result<Unit> = try {
-        val uid = requireUserId()
+        nationality: String = "Indian",
+        motherTongue: String = "Urdu",
+        ethnicity: String = "",
+        caste: String = "",
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
         val cleanFull = fullName.trim().take(80).let { if (it.length < 2) "Qabiltoo Member" else it }
-        val cleanName = displayName.trim().take(60).let { if (it.length < 2) com.example.qabiltoo.QabiltooSeedMembers.maskDisplayName(cleanFull) else it }
+        val cleanName = displayName.trim().take(60).let {
+            if (it.length < 2) com.example.qabiltoo.QabiltooSeedMembers.maskDisplayName(cleanFull) else it
+        }
         val cleanCity = city.trim().take(60).let { if (it.length < 2) "Hyderabad" else it }
         val cleanCountry = country.trim().take(60).let { if (it.length < 2) "India" else it }
         val cleanProfession = profession.trim().take(80).let { if (it.length < 2) "Professional" else it }
@@ -218,11 +299,13 @@ class QabiltooFirestoreRepository(
             "Seeking a sincere, family-oriented nikah rooted in faith and mutual respect."
         }
         val cleanFamily = familySummary.trim().take(400).ifBlank {
-            "Respectful Muslim household welcoming guardian-assisted family introductions."
+            buildDefaultFamilySummary(fatherName, fatherOccupation, fatherOccupationOther, brothersCount, sistersCount)
         }
         val safeGender = if (gender == "male") "male" else "female"
         val safeSect = sect.trim().take(40).ifBlank { "Sunni" }
         val safeRel = religiousLevel.trim().take(40).ifBlank { "Practicing" }
+        val safePhotoPrivacy = photoPrivacy.takeIf { it in listOf("mutual_or_approved", "all_verified", "private") }
+            ?: "mutual_or_approved"
 
         val profileData = mapOf(
             "ownerId" to uid,
@@ -257,20 +340,38 @@ class QabiltooFirestoreRepository(
             "bio" to cleanBio,
             "partnerPreference" to partnerPreference.trim().take(600),
             "familySummary" to cleanFamily,
+            "fatherName" to fatherName.trim().take(80),
+            "motherName" to motherName.trim().take(80),
+            "brothersCount" to brothersCount.coerceIn(0, 20),
+            "sistersCount" to sistersCount.coerceIn(0, 20),
+            "fatherOccupation" to fatherOccupation.trim().take(50),
+            "fatherOccupationOther" to fatherOccupationOther.trim().take(80),
+            "photoGallery" to photoGallery.take(3),
+            "photoPrivacy" to safePhotoPrivacy,
             "membershipTier" to "Free",
             "contactVisibility" to contactVisibility.ifBlank { "after_accept" },
+            "nationality" to nationality.trim().take(60),
+            "motherTongue" to motherTongue.trim().take(60),
+            "ethnicity" to ethnicity.trim().take(80),
+            "caste" to caste.trim().take(60),
             "role" to "member",
             "active" to true,
             "createdAt" to FieldValue.serverTimestamp(),
             "updatedAt" to FieldValue.serverTimestamp(),
         )
 
+        val formattedPhone = combineDialCode(phoneCountryCode, phone)
+        val formattedWaliPhone = combineDialCode(waliCountryCode, waliPhone)
+
         val contactData = mapOf<String, Any?>(
             "userId" to uid,
             "email" to cleanEmail,
-            "phone" to phone?.trim()?.take(30)?.ifBlank { null },
+            "phoneCountryCode" to phoneCountryCode.trim().take(10),
+            "phone" to formattedPhone,
             "waliName" to waliName?.trim()?.take(80)?.ifBlank { null },
-            "waliPhone" to waliPhone?.trim()?.take(30)?.ifBlank { null },
+            "waliCountryCode" to waliCountryCode.trim().take(10),
+            "waliPhone" to formattedWaliPhone,
+            "membershipStatus" to "FREE",
             "contactVisibility" to contactVisibility.ifBlank { "after_accept" },
             "includeWaliFromStart" to includeWaliFromStart,
             "createdAt" to FieldValue.serverTimestamp(),
@@ -283,57 +384,14 @@ class QabiltooFirestoreRepository(
             db.collection("users").document(uid).collection("private").document("contact"),
             contactData,
         )
-        try {
-            batch.commit().await()
-        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
-            if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-            // Fallback to core v1 schema keys if Console firestore.rules haven't been updated yet
-            val coreProfileData = mapOf(
-                "ownerId" to uid,
-                "displayName" to cleanName,
-                "initials" to computeInitials(cleanFull),
-                "age" to age.coerceIn(18, 90),
-                "city" to cleanCity,
-                "country" to cleanCountry,
-                "profession" to cleanProfession,
-                "education" to cleanEducation,
-                "sectAndPractice" to sectAndPractice.trim().take(80).let { if (it.length < 2) "$safeSect • $safeRel" else it },
-                "prayerHabit" to prayerHabit.trim().take(80).let { if (it.length < 2) "5 times daily" else it },
-                "nikahTimeline" to nikahTimeline.trim().take(60).let { if (it.length < 2) "Within 6–12 months" else it },
-                "openToRelocate" to openToRelocate,
-                "waliRelation" to cleanWaliRel,
-                "waliActive" to false,
-                "tier" to VerificationTier.BLUE.name,
-                "trustScore" to 75,
-                "bio" to cleanBio,
-                "familySummary" to cleanFamily,
-                "active" to true,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-            val coreContactData = mapOf<String, Any?>(
-                "userId" to uid,
-                "email" to cleanEmail,
-                "phone" to phone?.trim()?.take(30)?.ifBlank { null },
-                "waliName" to waliName?.trim()?.take(80)?.ifBlank { null },
-                "includeWaliFromStart" to includeWaliFromStart,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ).filterValues { it != null }
-            val fallbackBatch = db.batch()
-            fallbackBatch.set(db.collection("profiles").document(uid), coreProfileData)
-            fallbackBatch.set(
-                db.collection("users").document(uid).collection("private").document("contact"),
-                coreContactData,
-            )
-            fallbackBatch.commit().await()
-        }
+        batch.commit().await()
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
         handleFirestoreError(e, OperationType.CREATE, "profiles/${auth.currentUser?.uid}")
         Result.failure(e)
+    }
     }
 
     suspend fun updateMyProfile(
@@ -346,6 +404,7 @@ class QabiltooFirestoreRepository(
         onBehalfOf: String,
         city: String,
         state: String,
+        country: String = "India",
         profession: String,
         education: String,
         income: String = "",
@@ -363,14 +422,28 @@ class QabiltooFirestoreRepository(
         bio: String,
         partnerPreference: String = "",
         familySummary: String,
+        fatherName: String = "",
+        motherName: String = "",
+        brothersCount: Int = 0,
+        sistersCount: Int = 0,
+        fatherOccupation: String = "",
+        fatherOccupationOther: String = "",
+        photoGallery: List<String>? = null,
+        photoPrivacy: String? = null,
         contactVisibility: String = "after_accept",
-    ): Result<Unit> = try {
-        val uid = requireUserId()
+        nationality: String? = null,
+        motherTongue: String? = null,
+        ethnicity: String? = null,
+        caste: String? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
         val cleanFull = fullName.trim().take(80).ifBlank { displayName.trim().take(60) }
         val cleanName = displayName.trim().take(60)
         require(cleanName.length >= 2) { "Display name must be at least 2 characters." }
         val safeGender = if (gender == "male") "male" else "female"
         val cleanCity = city.trim().take(60).let { if (it.length < 2) "Hyderabad" else it }
+        val cleanCountry = country.trim().take(60).let { if (it.length < 2) "India" else it }
         val cleanProf = profession.trim().take(80).let { if (it.length < 2) "Professional" else it }
         val cleanEdu = education.trim().take(100).let { if (it.length < 2) "Graduate" else it }
         val cleanSectAndPractice = sectAndPractice.trim().take(80).let { if (it.length < 2) "$sect • $religiousLevel" else it }
@@ -378,9 +451,11 @@ class QabiltooFirestoreRepository(
         val cleanTimeline = nikahTimeline.trim().take(60).let { if (it.length < 2) "Within 6–12 months" else it }
         val cleanWaliRel = waliRelation.trim().take(40).let { if (it.length < 2) "Father" else it }
         val cleanBio = bio.trim().take(600)
-        val cleanFamily = familySummary.trim().take(400)
+        val cleanFamily = familySummary.trim().take(400).ifBlank {
+            buildDefaultFamilySummary(fatherName, fatherOccupation, fatherOccupationOther, brothersCount, sistersCount)
+        }
 
-        val updates = mapOf(
+        val updates = mutableMapOf<String, Any>(
             "fullName" to cleanFull,
             "displayName" to cleanName,
             "initials" to computeInitials(cleanFull),
@@ -391,6 +466,7 @@ class QabiltooFirestoreRepository(
             "onBehalfOf" to if (onBehalfOf == "family") "family" else "self",
             "city" to cleanCity,
             "state" to state.trim().take(60),
+            "country" to cleanCountry,
             "profession" to cleanProf,
             "education" to cleanEdu,
             "income" to income.trim().take(40),
@@ -408,32 +484,27 @@ class QabiltooFirestoreRepository(
             "bio" to cleanBio,
             "partnerPreference" to partnerPreference.trim().take(600),
             "familySummary" to cleanFamily,
+            "fatherName" to fatherName.trim().take(80),
+            "motherName" to motherName.trim().take(80),
+            "brothersCount" to brothersCount.coerceIn(0, 20),
+            "sistersCount" to sistersCount.coerceIn(0, 20),
+            "fatherOccupation" to fatherOccupation.trim().take(50),
+            "fatherOccupationOther" to fatherOccupationOther.trim().take(80),
             "contactVisibility" to contactVisibility.ifBlank { "after_accept" },
             "updatedAt" to FieldValue.serverTimestamp(),
         )
-        try {
-            db.collection("profiles").document(uid).update(updates).await()
-        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
-            if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-            // Fallback to core v1 schema keys when Console firestore.rules only whitelist v1 keys
-            val coreUpdates = mapOf(
-                "displayName" to cleanName,
-                "initials" to computeInitials(cleanFull),
-                "age" to age.coerceIn(18, 90),
-                "city" to cleanCity,
-                "profession" to cleanProf,
-                "education" to cleanEdu,
-                "sectAndPractice" to cleanSectAndPractice,
-                "prayerHabit" to cleanPrayer,
-                "nikahTimeline" to cleanTimeline,
-                "openToRelocate" to openToRelocate,
-                "waliRelation" to cleanWaliRel,
-                "bio" to cleanBio,
-                "familySummary" to cleanFamily,
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-            db.collection("profiles").document(uid).update(coreUpdates).await()
+        if (photoGallery != null) {
+            updates["photoGallery"] = photoGallery.take(3)
         }
+        if (photoPrivacy != null && photoPrivacy in listOf("mutual_or_approved", "all_verified", "private")) {
+            updates["photoPrivacy"] = photoPrivacy
+        }
+        if (nationality != null) updates["nationality"] = nationality.trim().take(60)
+        if (motherTongue != null) updates["motherTongue"] = motherTongue.trim().take(60)
+        if (ethnicity != null) updates["ethnicity"] = ethnicity.trim().take(80)
+        if (caste != null) updates["caste"] = caste.trim().take(60)
+
+        db.collection("profiles").document(uid).update(updates).await()
         Result.success(Unit)
     } catch (e: CancellationException) {
         throw e
@@ -441,227 +512,532 @@ class QabiltooFirestoreRepository(
         handleFirestoreError(e, OperationType.UPDATE, "profiles/${auth.currentUser?.uid}")
         Result.failure(e)
     }
+    }
+
+    suspend fun updateMyPhotosAndPrivacy(
+        photoGallery: List<String>,
+        photoPrivacy: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val safePrivacy = photoPrivacy.takeIf { it in listOf("mutual_or_approved", "all_verified", "private") }
+                ?: "mutual_or_approved"
+            db.collection("profiles").document(uid).update(
+                mapOf(
+                    "photoGallery" to photoGallery.take(3),
+                    "photoPrivacy" to safePrivacy,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "profiles/${auth.currentUser?.uid}")
+            Result.failure(e)
+        }
+    }
 
     suspend fun updateMyPrivateContact(
         email: String,
+        phoneCountryCode: String = "+91",
         phone: String,
         waliName: String,
+        waliCountryCode: String = "+91",
         waliPhone: String,
         includeWaliFromStart: Boolean,
         contactVisibility: String = "after_accept",
         selectedPlan: String? = null,
-    ): Result<Unit> = try {
-        val uid = requireUserId()
-        val cleanEmail = email.trim().take(160).let { if (it.length < 3) "member@qabiltoo.in" else it }
-        val docRef = db.collection("users").document(uid).collection("private").document("contact")
-        val existingSnap = docRef.get().await()
-        if (existingSnap.exists()) {
-            val updates = mutableMapOf<String, Any>(
-                "email" to cleanEmail,
-                "phone" to phone.trim().take(30),
-                "waliName" to waliName.trim().take(80),
-                "waliPhone" to waliPhone.trim().take(30),
-                "contactVisibility" to contactVisibility.ifBlank { "after_accept" },
-                "includeWaliFromStart" to includeWaliFromStart,
-                "updatedAt" to FieldValue.serverTimestamp(),
-            )
-            if (selectedPlan != null) {
-                updates["selectedPlan"] = selectedPlan.trim().take(60)
-            }
-            try {
-                docRef.update(updates).await()
-            } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
-                if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-                // Fallback to core v1 private contact keys
-                val coreUpdates = mapOf(
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val cleanEmail = email.trim().take(160).let { if (it.length < 3) "member@qabiltoo.in" else it }
+            val formattedPhone = combineDialCode(phoneCountryCode, phone)
+            val formattedWaliPhone = combineDialCode(waliCountryCode, waliPhone)
+            val docRef = db.collection("users").document(uid).collection("private").document("contact")
+            val existingSnap = docRef.get().await()
+            if (existingSnap.exists()) {
+                val updates = mutableMapOf<String, Any>(
                     "email" to cleanEmail,
-                    "phone" to phone.trim().take(30),
+                    "phoneCountryCode" to phoneCountryCode.trim().take(10),
+                    "phone" to (formattedPhone ?: ""),
                     "waliName" to waliName.trim().take(80),
+                    "waliCountryCode" to waliCountryCode.trim().take(10),
+                    "waliPhone" to (formattedWaliPhone ?: ""),
+                    "contactVisibility" to contactVisibility.ifBlank { "after_accept" },
                     "includeWaliFromStart" to includeWaliFromStart,
                     "updatedAt" to FieldValue.serverTimestamp(),
                 )
-                docRef.update(coreUpdates).await()
-            }
-        } else {
-            val payload = mapOf<String, Any?>(
-                "userId" to uid,
-                "email" to cleanEmail,
-                "phone" to phone.trim().take(30).ifBlank { null },
-                "waliName" to waliName.trim().take(80).ifBlank { null },
-                "waliPhone" to waliPhone.trim().take(30).ifBlank { null },
-                "selectedPlan" to selectedPlan?.trim()?.take(60)?.ifBlank { null },
-                "contactVisibility" to contactVisibility.ifBlank { "after_accept" },
-                "includeWaliFromStart" to includeWaliFromStart,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ).filterValues { it != null }
-            try {
-                docRef.set(payload).await()
-            } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
-                if (e.code != com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-                val corePayload = mapOf<String, Any?>(
+                if (selectedPlan != null) {
+                    updates["selectedPlan"] = selectedPlan.trim().take(60)
+                }
+                docRef.update(updates).await()
+            } else {
+                val payload = mapOf<String, Any?>(
                     "userId" to uid,
                     "email" to cleanEmail,
-                    "phone" to phone.trim().take(30).ifBlank { null },
+                    "phoneCountryCode" to phoneCountryCode.trim().take(10),
+                    "phone" to formattedPhone,
                     "waliName" to waliName.trim().take(80).ifBlank { null },
+                    "waliCountryCode" to waliCountryCode.trim().take(10),
+                    "waliPhone" to formattedWaliPhone,
+                    "selectedPlan" to selectedPlan?.trim()?.take(60)?.ifBlank { null },
+                    "membershipStatus" to "FREE",
+                    "contactVisibility" to contactVisibility.ifBlank { "after_accept" },
                     "includeWaliFromStart" to includeWaliFromStart,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp(),
                 ).filterValues { it != null }
-                docRef.set(corePayload).await()
+                docRef.set(payload).await()
             }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/private/contact")
+            Result.failure(e)
         }
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/private/contact")
-        Result.failure(e)
     }
 
-    /** Admin-only: batch-imports all 21 members from qabiltwodec into /profiles/{id} in Cloud Firestore. */
-    suspend fun seed21MembersToFirestore(): Result<Int> = try {
-        requireUserId()
-        val batch = db.batch()
-        val members = com.example.qabiltoo.QabiltooSeedMembers.ALL_21_MEMBERS
-        members.forEach { m ->
-            val data = mapOf<String, Any?>(
-                "ownerId" to m.id,
-                "fullName" to m.fullName.take(80),
-                "displayName" to m.displayName.take(60),
-                "initials" to m.initials.take(3),
-                "age" to m.age,
-                "gender" to m.gender,
-                "height" to m.height.take(30),
-                "maritalStatus" to m.maritalStatus.take(40),
-                "onBehalfOf" to m.onBehalfOf,
-                "city" to m.city.take(60),
-                "state" to m.state.take(60),
-                "country" to m.country.take(60),
-                "profession" to m.profession.take(80),
-                "education" to m.education.take(100),
-                "income" to m.income.take(40),
-                "sect" to m.sect.take(40),
-                "religiousLevel" to m.religiousLevel.take(40),
-                "maslak" to m.maslak.take(60),
-                "maslakOther" to m.maslakOther.take(60),
-                "sectAndPractice" to m.sectAndPractice.take(80),
-                "prayerHabit" to m.prayerHabit.take(80),
-                "quranLevel" to m.quranLevel.take(80),
-                "hijabBeard" to m.hijabBeard.take(40),
-                "nikahTimeline" to m.nikahTimeline.take(60),
-                "openToRelocate" to m.openToRelocate,
-                "waliRelation" to m.waliRelation.take(40),
-                "waliActive" to m.waliActive,
-                "tier" to m.tier.name,
-                "trustScore" to m.trustScore,
-                "bio" to m.bio.take(600),
-                "partnerPreference" to m.partnerPreference.take(600),
-                "familySummary" to m.familySummary.take(400),
-                "photoKey" to m.photoKey,
-                "membershipTier" to m.membershipTier.take(30),
-                "contactVisibility" to m.contactVisibility,
-                "role" to m.role,
-                "active" to true,
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ).filterValues { it != null }
-            batch.set(db.collection("profiles").document(m.id), data)
-        }
-        batch.commit().await()
-        Result.success(members.size)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.WRITE, "profiles/seed_batch")
-        Result.failure(e)
-    }
-
-    suspend fun saveSelectedMembershipPlan(email: String, planName: String): Result<Unit> = try {
-        val uid = requireUserId()
-        val cleanEmail = email.trim().take(160).let { if (it.length < 3) "member@qabiltoo.in" else it }
-        val docRef = db.collection("users").document(uid).collection("private").document("contact")
-        val existingSnap = docRef.get().await()
+    /** Activates a chosen Unlimited Membership plan and updates PrivateContact + Profile membershipTier in parallel/batch. */
+    suspend fun activateMembershipPlan(
+        email: String,
+        plan: MembershipPlan,
+    ): Result<String> = withContext(Dispatchers.IO) {
         try {
-            if (existingSnap.exists()) {
-                docRef.update(
+            val uid = requireUserId()
+            val cleanEmail = email.trim().take(160).let { if (it.length < 3) "member@qabiltoo.in" else it }
+            val isFreePlan = plan.priceInr <= 0
+            val validityLabel = computeMembershipValidUntil(plan.duration, isFreePlan)
+            val contactRef = db.collection("users").document(uid).collection("private").document("contact")
+            val profileRef = db.collection("profiles").document(uid)
+
+            val (existingContactExists, profileExists) = coroutineScope {
+                val contactDeferred = async { contactRef.get().await().exists() }
+                val profileDeferred = async { runCatching { profileRef.get().await().exists() }.getOrDefault(false) }
+                contactDeferred.await() to profileDeferred.await()
+            }
+
+            val contactPayload = mutableMapOf<String, Any>(
+                "selectedPlan" to plan.name.take(60),
+                "membershipStatus" to if (isFreePlan) "FREE" else "ACTIVE",
+                "membershipPriceInr" to plan.priceInr,
+                "membershipValidUntil" to validityLabel,
+                "contactUnlocksTotal" to plan.contactUnlocks,
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            val batch = db.batch()
+            if (existingContactExists) {
+                batch.update(contactRef, contactPayload)
+            } else {
+                contactPayload["userId"] = uid
+                contactPayload["email"] = cleanEmail
+                contactPayload["contactUnlocksUsed"] = 0
+                contactPayload["includeWaliFromStart"] = true
+                contactPayload["createdAt"] = FieldValue.serverTimestamp()
+                batch.set(contactRef, contactPayload)
+            }
+
+            if (profileExists) {
+                batch.update(
+                    profileRef,
                     mapOf(
-                        "selectedPlan" to planName.trim().take(60),
+                        "membershipTier" to plan.name.take(30),
                         "updatedAt" to FieldValue.serverTimestamp(),
                     ),
-                ).await()
-            } else {
-                docRef.set(
+                )
+            }
+            batch.commit().await()
+            Result.success(validityLabel)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/private/contact")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun incrementContactUnlocksUsed(newUsedCount: Int): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val contactRef = db.collection("users").document(uid).collection("private").document("contact")
+            if (contactRef.get().await().exists()) {
+                contactRef.update(
                     mapOf(
-                        "userId" to uid,
-                        "email" to cleanEmail,
-                        "selectedPlan" to planName.trim().take(60),
-                        "includeWaliFromStart" to true,
-                        "createdAt" to FieldValue.serverTimestamp(),
+                        "contactUnlocksUsed" to newUsedCount.coerceAtLeast(0),
                         "updatedAt" to FieldValue.serverTimestamp(),
                     ),
                 ).await()
             }
             Result.success(Unit)
-        } catch (e: com.google.firebase.firestore.FirebaseFirestoreException) {
-            if (e.code == com.google.firebase.firestore.FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                // Plan saved cleanly in active session; cloud persistence activates once updated firestore.rules are published
-                Result.success(Unit)
-            } else {
-                throw e
-            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/private/contact")
-        Result.failure(e)
     }
 
-    suspend fun deleteMyAccountData(): Result<Unit> = try {
-        val uid = requireUserId()
-        val batch = db.batch()
-        batch.delete(db.collection("profiles").document(uid))
-        batch.delete(db.collection("users").document(uid).collection("private").document("contact"))
-        batch.commit().await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.DELETE, "profiles/${auth.currentUser?.uid}")
-        Result.failure(e)
+    suspend fun savePasswordSecurityHash(
+        encodedHash: String,
+        algorithm: String = "PBKDF2WithHmacSHA256",
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            require(encodedHash.startsWith("\$pbkdf2-sha256\$") || encodedHash.startsWith("\$2")) {
+                "Password credential must be securely hashed before persistence."
+            }
+            db.collection("users")
+                .document(uid)
+                .collection("private")
+                .document("security")
+                .set(
+                    mapOf(
+                        "userId" to uid,
+                        "hash" to encodedHash,
+                        "algorithm" to algorithm.take(40),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "users/${auth.currentUser?.uid}/private/security")
+            Result.failure(e)
+        }
     }
 
-    suspend fun sendProposal(recipientUid: String, message: String): Result<Unit> = try {
-        val uid = requireUserId()
-        require(recipientUid.isNotBlank() && recipientUid != uid) { "Cannot send proposal to yourself." }
-        val cleanMsg = message.trim().take(600)
-        require(cleanMsg.length >= 5) { "Proposal message must be at least 5 characters." }
+    suspend fun blockMember(
+        targetUid: String,
+        displayName: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            require(targetUid.isNotBlank() && targetUid != uid) { "Cannot block your own profile." }
+            db.collection("users")
+                .document(uid)
+                .collection("blocked")
+                .document(targetUid)
+                .set(
+                    mapOf(
+                        "blockedUid" to targetUid,
+                        "displayName" to displayName.trim().take(60).ifBlank { "Member" },
+                        "createdAt" to FieldValue.serverTimestamp(),
+                    ),
+                )
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "users/${auth.currentUser?.uid}/blocked/$targetUid")
+            Result.failure(e)
+        }
+    }
 
-        val proposalRef = db.collection("proposals").document()
-        val payload = mapOf(
-            "senderUid" to uid,
-            "recipientUid" to recipientUid,
-            "participantUids" to listOf(uid, recipientUid),
-            "message" to cleanMsg,
-            "status" to "PENDING",
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp(),
-        )
-        proposalRef.set(payload).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
+    suspend fun unblockMember(targetUid: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            db.collection("users")
+                .document(uid)
+                .collection("blocked")
+                .document(targetUid)
+                .delete()
+                .await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "users/${auth.currentUser?.uid}/blocked/$targetUid")
+            Result.failure(e)
+        }
+    }
+
+    // --- Photo Access Requests ---
+
+    suspend fun sendPhotoRequest(
+        requesterName: String,
+        targetUid: String,
+        targetName: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            require(targetUid.isNotBlank() && targetUid != uid) { "Cannot request your own photos." }
+            val payload = mapOf(
+                "requesterUid" to uid,
+                "requesterName" to requesterName.trim().take(60).ifBlank { "Member" },
+                "targetUid" to targetUid,
+                "targetName" to targetName.trim().take(60).ifBlank { "Member" },
+                "participantUids" to listOf(uid, targetUid),
+                "status" to "PENDING",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            db.collection("photoRequests").document().set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "photoRequests")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun respondToPhotoRequest(requestId: String, accept: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            db.collection("photoRequests").document(requestId).update(
+                mapOf(
+                    "status" to if (accept) "ACCEPTED" else "DECLINED",
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "photoRequests/$requestId")
+            Result.failure(e)
+        }
+    }
+
+    // --- Unlimited Membership Lead Tracking (Visitors, Interested, Purchased) ---
+
+    suspend fun recordUnlimitedLeadActivity(
+        memberName: String,
+        mobileNumber: String,
+        email: String,
+        stage: UnlimitedLeadStage,
+        plan: MembershipPlan? = null,
+        membershipValidity: String? = null,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val leadId = "lead_$uid".take(120)
+            val leadRef = db.collection("unlimitedLeads").document(leadId)
+            val existingSnap = runCatching { leadRef.get().await() }.getOrNull()
+
+            val cleanName = memberName.trim().take(80).ifBlank { "Qabiltoo Member" }
+            val cleanPhone = mobileNumber.trim().take(35).ifBlank { null }
+            val cleanEmail = email.trim().take(160).ifBlank { null }
+
+            if (existingSnap != null && existingSnap.exists()) {
+                // Preserve higher funnel stage (PURCHASED > INTERESTED > VISITOR)
+                val currentStage = existingSnap.getString("stage") ?: "VISITOR"
+                val effectiveStage = when {
+                    currentStage == "PURCHASED" && stage != UnlimitedLeadStage.PURCHASED -> "PURCHASED"
+                    currentStage == "INTERESTED" && stage == UnlimitedLeadStage.VISITOR -> "INTERESTED"
+                    else -> stage.name
+                }
+                val updates = mutableMapOf<String, Any>(
+                    "profileId" to uid,
+                    "memberName" to cleanName,
+                    "stage" to effectiveStage,
+                    "activityAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                if (cleanPhone != null) updates["mobileNumber"] = cleanPhone
+                if (cleanEmail != null) updates["email"] = cleanEmail
+                if (plan != null) {
+                    updates["planId"] = plan.id.take(40)
+                    updates["planName"] = plan.name.take(60)
+                    updates["planPriceInr"] = plan.priceInr
+                }
+                if (!membershipValidity.isNullOrBlank()) {
+                    updates["membershipValidity"] = membershipValidity.take(40)
+                }
+                leadRef.update(updates).await()
+            } else {
+                val payload = mutableMapOf<String, Any>(
+                    "userId" to uid,
+                    "profileId" to uid,
+                    "memberName" to cleanName,
+                    "stage" to stage.name,
+                    "followUpStatus" to LeadFollowUpStatus.PENDING.name,
+                    "activityAt" to FieldValue.serverTimestamp(),
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                if (cleanPhone != null) payload["mobileNumber"] = cleanPhone
+                if (cleanEmail != null) payload["email"] = cleanEmail
+                if (plan != null) {
+                    payload["planId"] = plan.id.take(40)
+                    payload["planName"] = plan.name.take(60)
+                    payload["planPriceInr"] = plan.priceInr
+                }
+                if (!membershipValidity.isNullOrBlank()) {
+                    payload["membershipValidity"] = membershipValidity.take(40)
+                }
+                leadRef.set(payload).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "unlimitedLeads/lead_${auth.currentUser?.uid}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateUnlimitedLeadFollowUp(
+        leadId: String,
+        status: LeadFollowUpStatus,
+        notes: String,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            db.collection("unlimitedLeads").document(leadId).update(
+                mapOf(
+                    "followUpStatus" to status.name,
+                    "followUpNotes" to notes.trim().take(400),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "unlimitedLeads/$leadId")
+            Result.failure(e)
+        }
+    }
+
+    /** Admin-only: batch-imports all 21 members from qabiltwodec into /profiles/{id} in Cloud Firestore. */
+    suspend fun seed21MembersToFirestore(): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            val members = com.example.qabiltoo.QabiltooSeedMembers.ALL_21_MEMBERS
+            val existencePairs = coroutineScope {
+                members.map { m ->
+                    async {
+                        val exists = runCatching {
+                            db.collection("profiles").document(m.id).get().await().exists()
+                        }.getOrDefault(false)
+                        m to exists
+                    }
+                }.awaitAll()
+            }
+            val batch = db.batch()
+            existencePairs.forEach { (m, exists) ->
+                val docRef = db.collection("profiles").document(m.id)
+                if (exists) {
+                    // Matches firestore.rules allow update for Admin: only allowed keys without modifying createdAt
+                    batch.update(
+                        docRef,
+                        mapOf(
+                            "tier" to m.tier.name,
+                            "trustScore" to m.trustScore,
+                            "waliActive" to m.waliActive,
+                            "membershipTier" to m.membershipTier.take(30),
+                            "active" to true,
+                            "updatedAt" to FieldValue.serverTimestamp(),
+                        ),
+                    )
+                } else {
+                    val data = mapOf<String, Any?>(
+                        "ownerId" to m.id,
+                        "fullName" to m.fullName.take(80),
+                        "displayName" to m.displayName.take(60),
+                        "initials" to m.initials.take(3),
+                        "age" to m.age,
+                        "gender" to m.gender,
+                        "height" to m.height.take(30),
+                        "maritalStatus" to m.maritalStatus.take(40),
+                        "onBehalfOf" to m.onBehalfOf,
+                        "city" to m.city.take(60),
+                        "state" to m.state.take(60),
+                        "country" to m.country.take(60),
+                        "profession" to m.profession.take(80),
+                        "education" to m.education.take(100),
+                        "income" to m.income.take(40),
+                        "sect" to m.sect.take(40),
+                        "religiousLevel" to m.religiousLevel.take(40),
+                        "maslak" to m.maslak.take(60),
+                        "maslakOther" to m.maslakOther.take(60),
+                        "sectAndPractice" to m.sectAndPractice.take(80),
+                        "prayerHabit" to m.prayerHabit.take(80),
+                        "quranLevel" to m.quranLevel.take(80),
+                        "hijabBeard" to m.hijabBeard.take(40),
+                        "nikahTimeline" to m.nikahTimeline.take(60),
+                        "openToRelocate" to m.openToRelocate,
+                        "waliRelation" to m.waliRelation.take(40),
+                        "waliActive" to m.waliActive,
+                        "tier" to m.tier.name,
+                        "trustScore" to m.trustScore,
+                        "bio" to m.bio.take(600),
+                        "partnerPreference" to m.partnerPreference.take(600),
+                        "familySummary" to m.familySummary.take(400),
+                        "photoKey" to m.photoKey,
+                        "membershipTier" to m.membershipTier.take(30),
+                        "contactVisibility" to m.contactVisibility,
+                        "role" to m.role,
+                        "active" to true,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp(),
+                    ).filterValues { it != null }
+                    batch.set(docRef, data)
+                }
+            }
+            batch.commit().await()
+            Result.success(members.size)
+        } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.CREATE, "proposals")
+        handleFirestoreError(e, OperationType.WRITE, "profiles/seed_batch")
         Result.failure(e)
+    }
+    }
+
+    suspend fun deleteMyAccountData(): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val batch = db.batch()
+            batch.delete(db.collection("profiles").document(uid))
+            batch.delete(db.collection("users").document(uid).collection("private").document("contact"))
+            batch.commit().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, "profiles/${auth.currentUser?.uid}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendProposal(recipientUid: String, message: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            require(recipientUid.isNotBlank() && recipientUid != uid) { "Cannot send proposal to yourself." }
+            val cleanMsg = message.trim().take(600)
+            require(cleanMsg.length >= 5) { "Proposal message must be at least 5 characters." }
+
+            val proposalRef = db.collection("proposals").document()
+            val payload = mapOf(
+                "senderUid" to uid,
+                "recipientUid" to recipientUid,
+                "participantUids" to listOf(uid, recipientUid),
+                "message" to cleanMsg,
+                "status" to "PENDING",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+            )
+            proposalRef.set(payload).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "proposals")
+            Result.failure(e)
+        }
     }
 
     suspend fun acceptProposalAndCreateMatch(
         proposal: ProposalDoc,
         myDisplayName: String,
-    ): Result<String> = try {
-        val uid = requireUserId()
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
         require(proposal.recipientUid == uid) { "Only the proposal recipient can accept." }
         val matchId = buildDeterministicMatchId(proposal.senderUid, proposal.recipientUid)
         val sortedParticipants = listOf(proposal.senderUid, proposal.recipientUid).sorted()
@@ -715,37 +1091,42 @@ class QabiltooFirestoreRepository(
         handleFirestoreError(e, OperationType.WRITE, "proposals/${proposal.id}")
         Result.failure(e)
     }
-
-    suspend fun declineProposal(proposalId: String): Result<Unit> = try {
-        requireUserId()
-        db.collection("proposals").document(proposalId).update(
-            mapOf(
-                "status" to "DECLINED",
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.UPDATE, "proposals/$proposalId")
-        Result.failure(e)
     }
 
-    suspend fun toggleWaliChaperone(matchId: String, enabled: Boolean): Result<Unit> = try {
-        requireUserId()
-        db.collection("matches").document(matchId).update(
-            mapOf(
-                "waliChaperoneEnabled" to enabled,
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.UPDATE, "matches/$matchId")
-        Result.failure(e)
+    suspend fun declineProposal(proposalId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            db.collection("proposals").document(proposalId).update(
+                mapOf(
+                    "status" to "DECLINED",
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "proposals/$proposalId")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleWaliChaperone(matchId: String, enabled: Boolean): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            db.collection("matches").document(matchId).update(
+                mapOf(
+                    "waliChaperoneEnabled" to enabled,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "matches/$matchId")
+            Result.failure(e)
+        }
     }
 
     suspend fun sendChatMessage(
@@ -754,27 +1135,29 @@ class QabiltooFirestoreRepository(
         senderName: String,
         text: String,
         waliVisible: Boolean,
-    ): Result<Unit> = try {
-        val uid = requireUserId()
-        val cleanText = text.trim().take(1000)
-        require(cleanText.isNotEmpty()) { "Message cannot be empty." }
-        val msgRef = db.collection("matches").document(matchId).collection("messages").document()
-        msgRef.set(
-            mapOf(
-                "senderUid" to uid,
-                "senderName" to senderName.ifBlank { "Member" }.take(60),
-                "participantUids" to participantUids,
-                "text" to cleanText,
-                "waliVisible" to waliVisible,
-                "createdAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.CREATE, "matches/$matchId/messages")
-        Result.failure(e)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val cleanText = text.trim().take(1000)
+            require(cleanText.isNotEmpty()) { "Message cannot be empty." }
+            val msgRef = db.collection("matches").document(matchId).collection("messages").document()
+            msgRef.set(
+                mapOf(
+                    "senderUid" to uid,
+                    "senderName" to senderName.ifBlank { "Member" }.take(60),
+                    "participantUids" to participantUids,
+                    "text" to cleanText,
+                    "waliVisible" to waliVisible,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "matches/$matchId/messages")
+            Result.failure(e)
+        }
     }
 
     suspend fun submitVerificationRequest(
@@ -783,40 +1166,43 @@ class QabiltooFirestoreRepository(
         documentType: String,
         waliContactStatus: String,
         targetTier: VerificationTier,
-    ): Result<Unit> = try {
-        val uid = requireUserId()
-        val safeTier = if (targetTier == VerificationTier.GOLD) VerificationTier.GOLD else VerificationTier.GREEN
-        val cleanName = memberName.trim().take(60).let { if (it.length < 2) "Member" else it }
-        val cleanCity = city.trim().take(60).let { if (it.length < 2) "India" else it }
-        val cleanDoc = documentType.trim().take(120).let { if (it.length < 3) "Government ID + Selfie" else it }
-        val cleanWali = waliContactStatus.trim().take(120).let { if (it.length < 2) "Family contact submitted" else it }
-        val reqRef = db.collection("verificationRequests").document()
-        reqRef.set(
-            mapOf(
-                "userId" to uid,
-                "memberName" to cleanName,
-                "city" to cleanCity,
-                "documentType" to cleanDoc,
-                "waliContactStatus" to cleanWali,
-                "targetTier" to safeTier.name,
-                "decision" to "PENDING",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.CREATE, "verificationRequests")
-        Result.failure(e)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val safeTier = if (targetTier == VerificationTier.GOLD) VerificationTier.GOLD else VerificationTier.GREEN
+            val cleanName = memberName.trim().take(60).let { if (it.length < 2) "Member" else it }
+            val cleanCity = city.trim().take(60).let { if (it.length < 2) "India" else it }
+            val cleanDoc = documentType.trim().take(120).let { if (it.length < 3) "Government ID + Selfie" else it }
+            val cleanWali = waliContactStatus.trim().take(120).let { if (it.length < 2) "Family contact submitted" else it }
+            val reqRef = db.collection("verificationRequests").document()
+            reqRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "memberName" to cleanName,
+                    "city" to cleanCity,
+                    "documentType" to cleanDoc,
+                    "waliContactStatus" to cleanWali,
+                    "targetTier" to safeTier.name,
+                    "decision" to "PENDING",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "verificationRequests")
+            Result.failure(e)
+        }
     }
 
     suspend fun reviewVerificationRequest(
         item: VerificationQueueItem,
         approve: Boolean,
-    ): Result<Unit> = try {
-        requireUserId()
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
         val reqRef = db.collection("verificationRequests").document(item.id)
         val profileRef = db.collection("profiles").document(item.profileId)
         val profileExists = if (approve) {
@@ -857,6 +1243,44 @@ class QabiltooFirestoreRepository(
         handleFirestoreError(e, OperationType.UPDATE, "verificationRequests/${item.id}")
         Result.failure(e)
     }
+    }
+
+    /** Admin CRM action: updates a member's verification tier, trust score, membership plan, or active status. */
+    suspend fun adminManageMemberProfile(
+        profileId: String,
+        tier: VerificationTier,
+        membershipTier: String,
+        active: Boolean,
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            val profileRef = db.collection("profiles").document(profileId)
+            if (!profileRef.get().await().exists()) {
+                return@withContext Result.failure(IllegalStateException("Member is not yet synced to Firestore. Tap Sync 21 first."))
+            }
+            val trustScore = when (tier) {
+                VerificationTier.GOLD -> 96
+                VerificationTier.GREEN -> 88
+                VerificationTier.BLUE -> 75
+            }
+            profileRef.update(
+                mapOf(
+                    "tier" to tier.name,
+                    "trustScore" to trustScore,
+                    "waliActive" to (tier == VerificationTier.GOLD),
+                    "membershipTier" to membershipTier.take(30).ifBlank { "Free" },
+                    "active" to active,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "profiles/$profileId")
+            Result.failure(e)
+        }
+    }
 
     suspend fun submitReport(
         reporterName: String,
@@ -864,47 +1288,51 @@ class QabiltooFirestoreRepository(
         reportedMemberName: String,
         reason: String,
         details: String,
-    ): Result<Unit> = try {
-        val uid = requireUserId()
-        require(reportedProfileId != uid) { "Cannot report your own profile." }
-        val cleanDetails = details.trim().take(600)
-        require(cleanDetails.length >= 5) { "Please provide at least 5 characters explaining the concern." }
-        db.collection("reports").document().set(
-            mapOf(
-                "reporterUid" to uid,
-                "reporterName" to reporterName.trim().take(60).ifBlank { "Member" },
-                "reportedProfileId" to reportedProfileId,
-                "reportedMemberName" to reportedMemberName.trim().take(60).ifBlank { "Member" },
-                "reason" to reason.trim().take(80).ifBlank { "Safety concern" },
-                "details" to cleanDetails,
-                "status" to "OPEN",
-                "createdAt" to FieldValue.serverTimestamp(),
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.CREATE, "reports")
-        Result.failure(e)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            require(reportedProfileId != uid) { "Cannot report your own profile." }
+            val cleanDetails = details.trim().take(600)
+            require(cleanDetails.length >= 5) { "Please provide at least 5 characters explaining the concern." }
+            db.collection("reports").document().set(
+                mapOf(
+                    "reporterUid" to uid,
+                    "reporterName" to reporterName.trim().take(60).ifBlank { "Member" },
+                    "reportedProfileId" to reportedProfileId,
+                    "reportedMemberName" to reportedMemberName.trim().take(60).ifBlank { "Member" },
+                    "reason" to reason.trim().take(80).ifBlank { "Safety concern" },
+                    "details" to cleanDetails,
+                    "status" to "OPEN",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "reports")
+            Result.failure(e)
+        }
     }
 
-    suspend fun resolveReport(reportId: String, status: ReportStatus): Result<Unit> = try {
-        requireUserId()
-        val next = if (status == ReportStatus.DISMISSED) "DISMISSED" else "REVIEWED"
-        db.collection("reports").document(reportId).update(
-            mapOf(
-                "status" to next,
-                "updatedAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.UPDATE, "reports/$reportId")
-        Result.failure(e)
+    suspend fun resolveReport(reportId: String, status: ReportStatus): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            val next = if (status == ReportStatus.DISMISSED) "DISMISSED" else "REVIEWED"
+            db.collection("reports").document(reportId).update(
+                mapOf(
+                    "status" to next,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "reports/$reportId")
+            Result.failure(e)
+        }
     }
 
     suspend fun publishSuccessStory(
@@ -915,27 +1343,87 @@ class QabiltooFirestoreRepository(
         city: String,
         country: String,
         marriedAt: String,
-    ): Result<Unit> = try {
-        requireUserId()
-        db.collection("stories").document().set(
-            mapOf(
-                "coupleNames" to coupleNames.trim().take(80),
-                "title" to title.trim().take(120),
-                "quote" to quote.trim().take(300),
-                "story" to story.trim().take(1600),
-                "city" to city.trim().take(60),
-                "country" to country.trim().take(60).ifBlank { "India" },
-                "marriedAt" to marriedAt.trim().take(40),
-                "featured" to true,
-                "approved" to true,
-                "createdAt" to FieldValue.serverTimestamp(),
-            ),
-        ).await()
-        Result.success(Unit)
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        handleFirestoreError(e, OperationType.CREATE, "stories")
-        Result.failure(e)
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            requireUserId()
+            db.collection("stories").document().set(
+                mapOf(
+                    "coupleNames" to coupleNames.trim().take(80),
+                    "title" to title.trim().take(120),
+                    "quote" to quote.trim().take(300),
+                    "story" to story.trim().take(1600),
+                    "city" to city.trim().take(60),
+                    "country" to country.trim().take(60).ifBlank { "India" },
+                    "marriedAt" to marriedAt.trim().take(40),
+                    "featured" to true,
+                    "approved" to true,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, "stories")
+            Result.failure(e)
+        }
+    }
+
+    private fun combineDialCode(dialCode: String, number: String?): String? {
+        val raw = number?.trim().orEmpty()
+        if (raw.isBlank()) return null
+        if (raw.startsWith("+")) return raw.take(35)
+        val cleanCode = dialCode.trim().ifBlank { "+91" }
+        return "$cleanCode $raw".take(35)
+    }
+
+    private fun buildDefaultFamilySummary(
+        fatherName: String,
+        fatherOccupation: String,
+        fatherOccupationOther: String,
+        brothersCount: Int,
+        sistersCount: Int,
+    ): String {
+        val parts = mutableListOf<String>()
+        if (fatherName.isNotBlank()) parts += "Father: $fatherName"
+        val occ = if (fatherOccupation.equals("Other", ignoreCase = true) && fatherOccupationOther.isNotBlank()) {
+            fatherOccupationOther
+        } else {
+            fatherOccupation
+        }
+        if (occ.isNotBlank()) parts += "Occupation: $occ"
+        if (brothersCount > 0 || sistersCount > 0) {
+            parts += "$brothersCount brother(s), $sistersCount sister(s)"
+        }
+        return if (parts.isNotEmpty()) {
+            parts.joinToString(" • ").take(400)
+        } else {
+            "Respectful Muslim household welcoming guardian-assisted family introductions."
+        }
+    }
+
+    companion object {
+        fun computeMembershipValidUntil(
+            durationLabel: String,
+            isFreePlan: Boolean = false,
+        ): String {
+            if (isFreePlan) return "Free Plan"
+            if (durationLabel.contains("Nikah", ignoreCase = true) ||
+                durationLabel.contains("Unlimited", ignoreCase = true)
+            ) {
+                return "Until Nikah (Lifetime)"
+            }
+            val cal = Calendar.getInstance()
+            val months = when {
+                durationLabel.contains("12", ignoreCase = true) -> 12
+                durationLabel.contains("6", ignoreCase = true) -> 6
+                durationLabel.contains("3", ignoreCase = true) -> 3
+                else -> 0
+            }
+            if (months == 0) return "Active Membership"
+            cal.add(Calendar.MONTH, months)
+            val fmt = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
+            return "Valid until ${fmt.format(cal.time)}"
+        }
     }
 }

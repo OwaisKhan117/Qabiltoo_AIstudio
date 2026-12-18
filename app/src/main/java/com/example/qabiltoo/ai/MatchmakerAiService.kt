@@ -17,7 +17,11 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
@@ -25,10 +29,12 @@ data class AiProfileRecommendation(
     val profileId: String,
     val matchReason: String,
     val highlightTag: String,
+    val compatibilityScore: Int = 88,
 )
 
 data class AiExtractedFilters(
     val gender: String = "all",
+    val country: String = "all",
     val city: String = "all",
     val state: String = "all",
     val sect: String = "all",
@@ -41,6 +47,7 @@ data class AiExtractedFilters(
 ) {
     val hasActiveFilter: Boolean
         get() = gender != "all" ||
+            country != "all" ||
             city != "all" ||
             state != "all" ||
             sect != "all" ||
@@ -58,7 +65,9 @@ data class AiExtractedFilters(
         }
         if (maslak != "all") add(maslak)
         if (sect != "all") add(sect)
-        if (city != "all") add(city) else if (state != "all") add(state)
+        if (city != "all") add(city)
+        else if (state != "all") add(state)
+        else if (country != "all") add(country)
         if (maritalStatus != "all") add(maritalStatus)
         if (verificationTier != "all") add("$verificationTier Verified")
         if (relocateOnly) add("Open to Relocate")
@@ -72,12 +81,14 @@ data class AiExtractedFilters(
         } else {
             normalizeState(state)
         }
+        val normalizedCountry = normalizeCountry(country)
         return existing.copy(
             gender = when (gender.lowercase()) {
                 "female", "bride", "brides", "woman", "sister" -> "female"
                 "male", "groom", "grooms", "man", "brother" -> "male"
                 else -> "all"
             },
+            country = normalizedCountry,
             city = normalizedCity,
             state = inferredState,
             sect = normalizeFromList(sect, QabiltooSeedMembers.SECTS),
@@ -104,6 +115,14 @@ data class AiExtractedFilters(
                 ?: "all"
         }
 
+        private fun normalizeCountry(raw: String): String {
+            val cleaned = raw.trim()
+            if (cleaned.isBlank() || cleaned.equals("all", ignoreCase = true) || cleaned.equals("any", ignoreCase = true)) {
+                return "all"
+            }
+            return com.example.qabiltoo.WorldLocationData.countryForName(cleaned)?.name ?: "all"
+        }
+
         private fun normalizeState(raw: String): String {
             val cleaned = raw.trim()
             if (cleaned.isBlank() || cleaned.equals("all", ignoreCase = true) || cleaned.equals("any", ignoreCase = true)) {
@@ -111,7 +130,7 @@ data class AiExtractedFilters(
             }
             return QabiltooSeedMembers.STATE_NAMES.firstOrNull { it.equals(cleaned, ignoreCase = true) }
                 ?: QabiltooSeedMembers.STATE_NAMES.firstOrNull { it.contains(cleaned, ignoreCase = true) }
-                ?: "all"
+                ?: cleaned
         }
 
         private fun normalizeCity(raw: String): String {
@@ -148,73 +167,80 @@ data class AssistantTurnHistory(
 
 class MatchmakerAiService {
 
-    private val systemInstruction = content {
-        text(
-            """
-            You are Qabiltoo Matchmaker AI, a warm, respectful, Islamic-adab matrimony assistant for the Qabiltoo halal matrimony app.
-            Members type simple keywords or short phrases (for example: "Deobandi Hyderabad doctor", "Barelvi Mumbai", "practicing open to relocate", "groom engineer 26-31").
+    private val systemInstruction by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        content {
+            text(
+                """
+                You are Qabiltoo AI Rishta Matchmaker, the flagship Islamic-adab matrimony assistant inside the Qabiltoo app.
+                Members converse with you naturally or enter keywords to find suitable Rishtas (for example: "Find me a practicing bride in Mumbai from a business family", "Suggest my best compatible matches", "Deobandi Hyderabad doctor age 24-29", "Groom in UAE or UK open to relocate").
 
-            Your job:
-            1. Carefully inspect the live Member Directory provided in the user prompt.
-            2. Match the member's keywords against maslak, sect, city, state, profession, education, age, marital status, prayer habit, hijab/beard, relocation willingness, nikah timeline, verification tier, and Wali involvement.
-            3. If the signed-in member's own gender is known ("male" or "female") and they did not explicitly ask for a specific gender, prioritize opposite-gender profiles for nikah compatibility. If they explicitly say "bride"/"sister" or "groom"/"brother", honour that.
-            4. Recommend up to 4 real profiles strictly using exact `id` values from the Member Directory. NEVER invent or fabricate profile IDs or details.
-            5. If no member matches every single keyword exactly (for example, if a user asks for a specific maslak like Deobandi or Barelvi and matching-city members have maslak=Unspecified), kindly mention that their maslak isn't listed yet, recommend the closest Sunni/practicing matches in that city (or open-to-relocate members), and suggest confirming maslak during family/Wali introduction.
-            6. Provide 3 to 5 short, actionable `suggestedKeywords` (2 to 5 words each) to help the member refine, broaden, or explore related matches (e.g., by maslak, city, profession, age range, or Gold Verified).
-            7. Populate `extractedFilters` only for criteria the member clearly requested (use "all", false, 18, 75 for unspecified fields).
-            8. Keep `reply` warm, respectful, concise (2 to 4 sentences), and grounded in Islamic etiquette (modesty, Wali involvement, sincerity).
-            """.trimIndent(),
-        )
+                Your job:
+                1. Carefully analyze both the signed-in member's own profile (age, city, country, sect, maslak, education, partner preferences, family details) AND the live Member Directory provided in the prompt.
+                2. Understand conversational partner requirements across city, state, country, maslak, sect, religious practice, profession, education, age range, marital status, hijab/namaz, relocation willingness, family background (father's occupation, siblings), verification tier, and Wali involvement.
+                3. If the signed-in member's own gender is known ("male" or "female") and they did not explicitly request a gender, always recommend opposite-gender profiles for nikah compatibility. If they explicitly ask for "bride"/"sister" or "groom"/"brother", honor that.
+                4. Recommend up to 4 real profiles strictly using exact `id` values from the Member Directory, with an honest `compatibilityScore` (65 to 99) and a clear 1-sentence `matchReason` citing specific matching points (including family background or preferences when relevant). NEVER invent profile IDs.
+                5. If no member matches every single criterion strictly, explain warmly what is closest, recommend the strongest nearby or open-to-relocate matches, and suggest confirming finer details during family/Wali introduction.
+                6. Provide 3 to 5 short, tappable `suggestedKeywords` (2 to 6 words each) so the member can refine preferences or ask for more Rishtas effortlessly.
+                7. Populate `extractedFilters` only for criteria clearly requested (use "all", false, 18, 75 for unspecified fields).
+                8. Keep `reply` warm, respectful, conversational (2 to 4 sentences), and grounded in Islamic etiquette (modesty, family involvement, sincerity).
+                """.trimIndent(),
+            )
+        }
     }
 
-    private val responseSchema = Schema.obj(
-        properties = mapOf(
-            "reply" to Schema.string(
-                description = "Warm, concise Islamic-adab matchmaking response (2-4 sentences) addressing the keywords and giving helpful suggestions.",
-            ),
-            "recommendations" to Schema.array(
-                items = Schema.obj(
+    private val responseSchema by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        Schema.obj(
+            properties = mapOf(
+                "reply" to Schema.string(
+                    description = "Warm, conversational Islamic-adab Rishta matchmaking response (2-4 sentences) addressing the member's requirements and compatibility.",
+                ),
+                "recommendations" to Schema.array(
+                    items = Schema.obj(
+                        properties = mapOf(
+                            "profileId" to Schema.string(description = "Exact profile ID from the provided directory"),
+                            "matchReason" to Schema.string(description = "Concise 1-sentence reason explaining compatibility based on preferences, deen, location, and family details"),
+                            "highlightTag" to Schema.string(description = "Short 2-4 word highlight pill like 'Doctor · Hyderabad' or 'Business Family · Gold'"),
+                            "compatibilityScore" to Schema.integer(description = "Compatibility percentage between 65 and 99"),
+                        ),
+                    ),
+                    description = "Up to 4 best matching profiles using exact IDs from the provided directory.",
+                ),
+                "suggestedKeywords" to Schema.array(
+                    items = Schema.string(),
+                    description = "3 to 5 short tappable follow-up Rishta requests or refinement chips.",
+                ),
+                "extractedFilters" to Schema.obj(
                     properties = mapOf(
-                        "profileId" to Schema.string(description = "Exact profile ID from the provided directory"),
-                        "matchReason" to Schema.string(description = "Concise 1-sentence reason explaining why this member fits the keywords"),
-                        "highlightTag" to Schema.string(description = "Short 2-4 word highlight pill like 'Deobandi · Hyderabad' or 'Doctor · Gold Verified'"),
+                        "gender" to Schema.string(description = "'female', 'male', or 'all'"),
+                        "country" to Schema.string(description = "Requested country name like 'India', 'United Arab Emirates', or 'all'"),
+                        "city" to Schema.string(description = "Requested city name, or 'all'"),
+                        "state" to Schema.string(description = "Requested state name, or 'all'"),
+                        "sect" to Schema.string(description = "Sunni, Shia, or 'all'"),
+                        "maslak" to Schema.string(description = "Deobandi, Barelvi, Ahl-e-Hadith, Salafi, Shafi'i, Tablighi Jamaat, Prefer not to say, or 'all'"),
+                        "maritalStatus" to Schema.string(description = "Never Married, Divorced, Widowed, or 'all'"),
+                        "verificationTier" to Schema.string(description = "GOLD, GREEN, BLUE, or 'all'"),
+                        "relocateOnly" to Schema.boolean(description = "true only if user specifically wants open to relocate"),
+                        "ageMin" to Schema.integer(description = "Minimum age (18-75), default 18"),
+                        "ageMax" to Schema.integer(description = "Maximum age (18-75), default 75"),
+                    ),
+                    optionalProperties = listOf(
+                        "gender",
+                        "country",
+                        "city",
+                        "state",
+                        "sect",
+                        "maslak",
+                        "maritalStatus",
+                        "verificationTier",
+                        "relocateOnly",
+                        "ageMin",
+                        "ageMax",
                     ),
                 ),
-                description = "Up to 4 best matching profiles using exact IDs from the provided directory.",
             ),
-            "suggestedKeywords" to Schema.array(
-                items = Schema.string(),
-                description = "3 to 5 short tappable follow-up keyword suggestions (2-5 words each).",
-            ),
-            "extractedFilters" to Schema.obj(
-                properties = mapOf(
-                    "gender" to Schema.string(description = "'female', 'male', or 'all'"),
-                    "city" to Schema.string(description = "Requested city name, or 'all'"),
-                    "state" to Schema.string(description = "Requested state name, or 'all'"),
-                    "sect" to Schema.string(description = "Sunni, Shia, or 'all'"),
-                    "maslak" to Schema.string(description = "Deobandi, Barelvi, Ahl-e-Hadith, Salafi, Shafi'i, Tablighi Jamaat, Prefer not to say, or 'all'"),
-                    "maritalStatus" to Schema.string(description = "Never Married, Divorced, Widowed, or 'all'"),
-                    "verificationTier" to Schema.string(description = "GOLD, GREEN, BLUE, or 'all'"),
-                    "relocateOnly" to Schema.boolean(description = "true only if user specifically wants open to relocate"),
-                    "ageMin" to Schema.integer(description = "Minimum age (18-75), default 18"),
-                    "ageMax" to Schema.integer(description = "Maximum age (18-75), default 75"),
-                ),
-                optionalProperties = listOf(
-                    "gender",
-                    "city",
-                    "state",
-                    "sect",
-                    "maslak",
-                    "maritalStatus",
-                    "verificationTier",
-                    "relocateOnly",
-                    "ageMin",
-                    "ageMax",
-                ),
-            ),
-        ),
-        optionalProperties = listOf("extractedFilters"),
-    )
+            optionalProperties = listOf("extractedFilters"),
+        )
+    }
 
     private val primaryModel: GenerativeModel by lazy {
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
@@ -222,6 +248,7 @@ class MatchmakerAiService {
             systemInstruction = systemInstruction,
             generationConfig = generationConfig {
                 temperature = 0.35f
+                maxOutputTokens = 4096
                 responseMimeType = "application/json"
                 responseSchema = responseSchema
                 thinkingConfig = ThinkingConfig.Builder()
@@ -237,6 +264,7 @@ class MatchmakerAiService {
             systemInstruction = systemInstruction,
             generationConfig = generationConfig {
                 temperature = 0.35f
+                maxOutputTokens = 4096
                 responseMimeType = "application/json"
                 responseSchema = responseSchema
                 thinkingConfig = ThinkingConfig.Builder()
@@ -251,16 +279,16 @@ class MatchmakerAiService {
         myProfile: MemberProfile?,
         directoryProfiles: List<MemberProfile>,
         recentHistory: List<AssistantTurnHistory>,
-    ): Result<MatchmakerAiResponse> {
+    ): Result<MatchmakerAiResponse> = withContext(Dispatchers.Default) {
         val prompt = buildMatchmakerPrompt(
             userKeywords = userKeywords,
             myProfile = myProfile,
             directoryProfiles = directoryProfiles,
             recentHistory = recentHistory,
         )
-        val validIds = directoryProfiles.map { it.id }.toSet()
+        val validIds = directoryProfiles.mapTo(HashSet(directoryProfiles.size)) { it.id }
 
-        return try {
+        try {
             val rawJson = streamWithFailover(prompt)
             val parsed = parseMatchmakerResponseJson(rawJson, validIds)
             Result.success(parsed)
@@ -277,15 +305,14 @@ class MatchmakerAiService {
             withTimeout(PRIMARY_TIMEOUT_MS) {
                 collectStream(primaryModel, prompt)
             }
-        } catch (e: CancellationException) {
-            if (e is TimeoutCancellationException) {
-                Log.w(TAG, "Primary model $PRIMARY_MODEL timed out; falling back to $FALLBACK_MODEL", e)
-                withTimeout(FALLBACK_TIMEOUT_MS) {
-                    collectStream(fallbackModel, prompt)
-                }
-            } else {
-                throw e
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model $PRIMARY_MODEL timed out; falling back to $FALLBACK_MODEL", e)
+            withTimeout(FALLBACK_TIMEOUT_MS) {
+                collectStream(fallbackModel, prompt)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             if (isTransientFallbackError(e)) {
                 Log.w(TAG, "Primary model $PRIMARY_MODEL hit transient error; falling back to $FALLBACK_MODEL", e)
@@ -301,7 +328,10 @@ class MatchmakerAiService {
     private suspend fun collectStream(model: GenerativeModel, prompt: String): String {
         val buffer = StringBuilder()
         model.generateContentStream(content { text(prompt) }).collect { chunk ->
-            chunk.text?.let { buffer.append(it) }
+            val delta = chunk.text
+            if (!delta.isNullOrEmpty()) {
+                buffer.append(delta)
+            }
         }
         val text = buffer.toString().trim()
         if (text.isBlank()) {
@@ -310,28 +340,40 @@ class MatchmakerAiService {
         return text
     }
 
-    private fun isTransientFallbackError(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) return true
-        if (e is ServerException) {
-            val msg = e.message.orEmpty()
-            // Do not fallback on client/config/auth errors (400/401/403)
-            if (msg.contains("400") || msg.contains("401") || msg.contains("403")) return false
-            return msg.contains("429") ||
-                msg.contains("503") ||
-                msg.contains("504") ||
-                msg.contains("overloaded", ignoreCase = true) ||
-                msg.contains("unavailable", ignoreCase = true) ||
-                msg.contains("timeout", ignoreCase = true)
-        }
-        return false
-    }
-
     companion object {
         private const val TAG = "MatchmakerAiService"
         private const val PRIMARY_MODEL = "gemini-4-hydrogen"
         private const val FALLBACK_MODEL = "gemini-3.5-flash-lite"
         private const val PRIMARY_TIMEOUT_MS = 25_000L
         private const val FALLBACK_TIMEOUT_MS = 35_000L
+
+        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+        private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+            "unavailable",
+            "overloaded",
+            "high demand",
+            "resource exhausted",
+            "resource_exhausted",
+            "quota",
+            "rate limit",
+            "too many requests",
+            "deadline exceeded",
+        )
+
+        internal fun isTransientFallbackError(e: Exception): Boolean {
+            if (e is RequestTimeoutException || e is QuotaExceededException) return true
+            if (e is ServerException) {
+                val msg = e.message.orEmpty().lowercase()
+                // Never fallback on App Check or client/config/auth errors (400/401/403)
+                if ("app check" in msg || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg)) {
+                    return false
+                }
+                return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg) ||
+                    TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in msg }
+            }
+            return false
+        }
 
         internal fun buildMatchmakerPrompt(
             userKeywords: String,
@@ -343,18 +385,26 @@ class MatchmakerAiService {
             if (myProfile != null) {
                 appendLine(
                     "Name: ${myProfile.displayName} | Gender: ${myProfile.gender} | Age: ${myProfile.age} | " +
-                        "City: ${myProfile.city}, ${myProfile.state} | Sect: ${myProfile.sect} | " +
+                        "City: ${myProfile.city}, ${myProfile.state}, ${myProfile.country} | Sect: ${myProfile.sect} | " +
                         "Maslak: ${myProfile.maslak.ifBlank { "Unspecified" }} | " +
-                        "Marital: ${myProfile.maritalStatus} | Profession: ${myProfile.profession}",
+                        "Marital: ${myProfile.maritalStatus} | Profession: ${myProfile.profession} | " +
+                        "Education: ${myProfile.education} | PartnerPref: ${myProfile.partnerPreference.take(120)}",
                 )
             } else {
                 appendLine("Member profile not yet completed (no gender preference assumed unless stated in keywords).")
             }
 
             appendLine()
+            val prioritizedDirectory = if (myProfile != null && (myProfile.gender == "male" || myProfile.gender == "female")) {
+                val (opposite, same) = directoryProfiles.partition { it.gender != myProfile.gender }
+                opposite + same
+            } else {
+                directoryProfiles
+            }
             appendLine("=== LIVE QABILTOO MEMBER DIRECTORY (${directoryProfiles.size} MEMBERS) ===")
-            directoryProfiles.take(40).forEach { p ->
+            prioritizedDirectory.take(40).forEach { p ->
                 val maslakDisplay = p.maslak.ifBlank { p.maslakOther.ifBlank { "Unspecified" } }
+                val fatherOcc = p.resolvedFatherOccupation.ifBlank { "Unspecified" }
                 appendLine(
                     "id=${p.id} | name=${p.displayName} | age=${p.age} | gender=${p.gender} | " +
                         "city=${p.city} | state=${p.state} | country=${p.country} | " +
@@ -362,6 +412,7 @@ class MatchmakerAiService {
                         "prayer=${p.prayerHabit} | quran=${p.quranLevel} | hijabBeard=${p.hijabBeard} | " +
                         "marital=${p.maritalStatus} | profession=${p.profession} | edu=${p.education} | " +
                         "income=${p.income} | relocate=${p.openToRelocate} | timeline=${p.nikahTimeline} | " +
+                        "fatherOcc=$fatherOcc | siblings=${p.brothersCount}B/${p.sistersCount}S | " +
                         "tier=${p.tier.name} | trust=${p.trustScore} | waliActive=${p.waliActive} | " +
                         "bio=${p.bio.take(110)} | pref=${p.partnerPreference.take(90)}",
                 )
@@ -385,8 +436,7 @@ class MatchmakerAiService {
             rawText: String,
             validProfileIds: Set<String>,
         ): MatchmakerAiResponse {
-            val cleaned = stripMarkdownCodeFence(rawText)
-            val root = JSONObject(cleaned)
+            val root = JSONObject(rawText.trim())
 
             val reply = root.optString("reply", "").trim().ifBlank {
                 "Here are the closest matches from our verified Qabiltoo community based on your preferences."
@@ -403,9 +453,10 @@ class MatchmakerAiService {
                         recommendations += AiProfileRecommendation(
                             profileId = id,
                             matchReason = obj.optString("matchReason", "").trim()
-                                .ifBlank { "Strong alignment with your keywords and family values." },
+                                .ifBlank { "Strong alignment with your preferences and family values." },
                             highlightTag = obj.optString("highlightTag", "").trim()
                                 .ifBlank { "Recommended Match" },
+                            compatibilityScore = obj.optInt("compatibilityScore", 88).coerceIn(65, 99),
                         )
                     }
                 }
@@ -426,6 +477,7 @@ class MatchmakerAiService {
             val extractedFilters = filtersObj?.let { f ->
                 val parsedFilters = AiExtractedFilters(
                     gender = f.optString("gender", "all").ifBlank { "all" },
+                    country = f.optString("country", "all").ifBlank { "all" },
                     city = f.optString("city", "all").ifBlank { "all" },
                     state = f.optString("state", "all").ifBlank { "all" },
                     sect = f.optString("sect", "all").ifBlank { "all" },
@@ -445,22 +497,6 @@ class MatchmakerAiService {
                 suggestedKeywords = suggestedKeywords.take(5),
                 extractedFilters = extractedFilters,
             )
-        }
-
-        private fun stripMarkdownCodeFence(raw: String): String {
-            var trimmed = raw.trim()
-            if (trimmed.startsWith("```")) {
-                trimmed = trimmed.removePrefix("```json")
-                    .removePrefix("```JSON")
-                    .removePrefix("```")
-                    .trim()
-                if (trimmed.endsWith("```")) {
-                    trimmed = trimmed.removeSuffix("```").trim()
-                }
-            }
-            val start = trimmed.indexOf('{')
-            val end = trimmed.lastIndexOf('}')
-            return if (start >= 0 && end > start) trimmed.substring(start, end + 1) else trimmed
         }
     }
 }

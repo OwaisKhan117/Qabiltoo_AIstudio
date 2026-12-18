@@ -187,7 +187,7 @@ object QabiltooContentData {
             arabic = "خصوصية",
             eyebrow = "Privacy first",
             title = "Modesty is protected by default",
-            intro = "A Muslim's data and dignity deserve the same protection as their photos. On Qabiltoo, privacy is not a premium feature — it is the starting condition for everyone.",
+            intro = "A Muslim's data and dignity deserve the same protection as their photos. On Qabiltoo, privacy is not a paid add-on — it is the starting condition for everyone.",
             pillars = listOf(
                 ApproachPillar(
                     title = "Photos stay blurred",
@@ -212,7 +212,7 @@ object QabiltooContentData {
             pillars = listOf(
                 ApproachPillar(
                     title = "Three tiers of verification",
-                    body = "ID Verified, Verified & Active, and Premium Verified — each tier means a deeper level of scrutiny, shown openly on the profile so your family can weigh trust for itself.",
+                    body = "ID Verified, Verified & Active, and Unlimited Verified — each tier means a deeper level of scrutiny, shown openly on the profile so your family can weigh trust for itself.",
                 ),
                 ApproachPillar(
                     title = "Human review, not just software",
@@ -275,7 +275,7 @@ object QabiltooContentData {
                 "Character references from family or community",
                 "Guardian (wali) details confirmed",
             ),
-            howToEarn = "Request Premium Verification from your profile. Our team will call your references and confirm your documents — families can then trust your profile completely.",
+            howToEarn = "Request Unlimited Verification from your profile. Our team will call your references and confirm your documents — families can then trust your profile completely.",
         ),
     )
 
@@ -396,7 +396,7 @@ object QabiltooContentData {
     val LANDING_FAQS = listOf(
         FaqEntry(
             question = "Is Qabiltoo free to use?",
-            answer = "Yes. Creating a profile, browsing matches and sending proposals are completely free — we believe finding your qabil should never be behind a paywall. Optional premium tiers offer extras like highlighted profiles and unlocked profile views, but the core journey stays free.",
+            answer = "Yes. Creating a profile, browsing matches and sending proposals are completely free — we believe finding your qabil should never be behind a paywall. Optional Unlimited tiers offer extras like highlighted profiles and unlocked profile views, but the core journey stays free.",
         ),
         FaqEntry(
             question = "How do you protect my privacy?",
@@ -423,7 +423,7 @@ object QabiltooContentData {
     val HELP_CENTRE_FAQS = listOf(
         FaqEntry(
             question = "How does the verification process work?",
-            answer = "Every profile can upload a government ID (Aadhaar, passport or driving licence) which a human moderator reviews within 24 hours — that earns the blue ID Verified badge. Continued sincere activity earns the green Verified & Active badge, and documents plus family references earn the gold Premium Verified badge. Verification is always free; badges are earned, never sold.",
+            answer = "Every profile can upload a government ID (Aadhaar, passport or driving licence) which a human moderator reviews within 24 hours — that earns the blue ID Verified badge. Continued sincere activity earns the green Verified & Active badge, and documents plus family references earn the gold Unlimited Verified badge. Verification is always free; badges are earned, never sold.",
         ),
         FaqEntry(
             question = "Why are photos blurred, and when do they unblur?",
@@ -443,7 +443,7 @@ object QabiltooContentData {
         ),
         FaqEntry(
             question = "Is Qabiltoo really free to use?",
-            answer = "Yes — browsing, discovering profiles, sending proposals and earning verification badges are all free, forever. Paid memberships (Platinum, Diamond, Assisted and Premium) add chat, contact-detail unlocks, advanced filters, viewer visibility and matchmaking services. We never gate a profile's dignity behind a payment.",
+            answer = "Yes — browsing, discovering profiles, sending proposals and earning verification badges are all free, forever. Paid memberships (Platinum, Diamond, Assisted and Unlimited) add chat, contact-detail unlocks, advanced filters, viewer visibility and matchmaking services. We never gate a profile's dignity behind a payment.",
         ),
         FaqEntry(
             question = "Which countries do you support?",
@@ -486,7 +486,7 @@ object QabiltooContentData {
         "Family Coordination and Call Support",
     )
 
-    private val premiumUnlimitedFeatures = listOf(
+    private val unlimitedFeatures = listOf(
         "Chat with Unlimited Members",
         "Unlock 200 Contact Details",
         "Hide Unwanted Profiles",
@@ -568,7 +568,7 @@ object QabiltooContentData {
                     durationMonths = 6,
                     priceInr = 3799,
                     contactUnlocks = 120,
-                    tagline = "Half a year with every premium advantage.",
+                    tagline = "Half a year with every Unlimited advantage.",
                     features = diamondFeatures(120),
                     popular = true,
                 ),
@@ -588,20 +588,20 @@ object QabiltooContentData {
         ),
         MembershipSection(
             id = "unlimited",
-            title = "Premium",
+            title = "Unlimited",
             caption = "One payment — valid until you find your match, insha'Allah.",
             plans = listOf(
                 MembershipPlan(
                     id = "unlimited",
                     tier = "Unlimited",
-                    name = "Premium Plan",
-                    shortName = "Premium",
+                    name = "Unlimited Plan",
+                    shortName = "Unlimited",
                     duration = "Valid Until You Find Your Match",
                     durationMonths = null,
                     priceInr = 9999,
                     contactUnlocks = 200,
-                    tagline = "No expiry, no renewals — every premium feature, plus 3 months of Assisted service free.",
-                    features = premiumUnlimitedFeatures,
+                    tagline = "No expiry, no renewals — every Unlimited feature, plus 3 months of Assisted service free.",
+                    features = unlimitedFeatures,
                     popular = true,
                 ),
             ),
@@ -619,18 +619,18 @@ object QabiltooContentData {
         ),
         FaqEntry(
             question = "What does 'Unlock Contact Details' mean?",
-            answer = "Contact details (phone and family contact) stay private by default. Each unlock lets you reveal the contact details of one member you are genuinely interested in — the count depends on your plan (30 on Platinum 3 Months, up to 200 on the Premium Plan). Unlocks are only spent when you choose to reveal, and misuse is covered by our moderation policy.",
+            answer = "Contact details (phone and family contact) stay private by default. Each unlock lets you reveal the contact details of one member you are genuinely interested in — the count depends on your plan (30 on Platinum 3 Months, up to 200 on the Unlimited Plan). Unlocks are only spent when you choose to reveal, and misuse is covered by our moderation policy.",
         ),
         FaqEntry(
             question = "Which plan should I choose?",
-            answer = "Platinum covers the essentials — chat, contact unlocks and standard filters. Diamond is our most popular path: advanced filters, viewer visibility and a highlighted profile with priority placement. Assisted adds a dedicated relationship manager with weekly hand-picked matches and family coordination calls. And if you prefer to pay once and search without a deadline, the Premium plan is valid until you find your match, insha'Allah.",
+            answer = "Platinum covers the essentials — chat, contact unlocks and standard filters. Diamond is our most popular path: advanced filters, viewer visibility and a highlighted profile with priority placement. Assisted adds a dedicated relationship manager with weekly hand-picked matches and family coordination calls. And if you prefer to pay once and search without a deadline, the Unlimited plan is valid until you find your match, insha'Allah.",
         ),
         FaqEntry(
             question = "How is my family involved on paid plans?",
-            answer = "Families are at the heart of Qabiltoo on every plan — proposals open respectful family-to-family conversations and guardian (wali) details are part of each profile. On the Assisted plans (and the 3 free Assisted months included with Premium), a dedicated relationship manager coordinates directly with your family through weekly calls.",
+            answer = "Families are at the heart of Qabiltoo on every plan — proposals open respectful family-to-family conversations and guardian (wali) details are part of each profile. On the Assisted plans (and the 3 free Assisted months included with Unlimited), a dedicated relationship manager coordinates directly with your family through weekly calls.",
         ),
         FaqEntry(
-            question = "Does the Premium plan have an expiry?",
+            question = "Does the Unlimited plan have an expiry?",
             answer = "No. One payment of ₹9,999 and your membership stays active until you find your match — there is no expiry date and no renewal. It includes 200 contact unlocks plus 3 months of our Assisted service (relationship manager, weekly matches, family coordination) at no extra cost.",
         ),
     )

@@ -8,7 +8,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class MatchmakerAiUnitTest {
 
     @Test
@@ -74,5 +79,70 @@ class MatchmakerAiUnitTest {
         assertTrue(prompt.contains("maslak=Deobandi"))
         assertTrue(prompt.contains("Deobandi Mumbai UX Designer"))
         assertTrue(prompt.contains("RECENT CONVERSATION"))
+    }
+
+    @Test
+    fun parseMatchmakerResponseJson_filtersInvalidIdsAndExtractsFilters() {
+        val rawJson = """
+            {
+              "reply": "Assalamu Alaikum! Here are two strong matches from Hyderabad.",
+              "recommendations": [
+                {
+                  "profileId": "seed_f1",
+                  "matchReason": "Matches Deobandi practice and city.",
+                  "highlightTag": "Hyderabad · Doctor",
+                  "compatibilityScore": 94
+                },
+                {
+                  "profileId": "invented_fake_id",
+                  "matchReason": "Should be ignored.",
+                  "highlightTag": "Fake",
+                  "compatibilityScore": 99
+                },
+                {
+                  "profileId": "seed_f1",
+                  "matchReason": "Duplicate should be ignored.",
+                  "highlightTag": "Duplicate",
+                  "compatibilityScore": 90
+                }
+              ],
+              "suggestedKeywords": ["Open to relocate", "Gold Verified", "open to relocate"],
+              "extractedFilters": {
+                "gender": "female",
+                "city": "Hyderabad",
+                "maslak": "Deobandi",
+                "ageMin": 23,
+                "ageMax": 29
+              }
+            }
+        """.trimIndent()
+
+        val parsed = MatchmakerAiService.parseMatchmakerResponseJson(
+            rawText = rawJson,
+            validProfileIds = setOf("seed_f1", "seed_f2"),
+        )
+
+        assertEquals("Assalamu Alaikum! Here are two strong matches from Hyderabad.", parsed.reply)
+        assertEquals(1, parsed.recommendations.size)
+        assertEquals("seed_f1", parsed.recommendations.first().profileId)
+        assertEquals(94, parsed.recommendations.first().compatibilityScore)
+        assertEquals(listOf("Open to relocate", "Gold Verified"), parsed.suggestedKeywords)
+        assertTrue(parsed.extractedFilters?.hasActiveFilter == true)
+        assertEquals("Hyderabad", parsed.extractedFilters?.city)
+    }
+
+    @Test
+    fun buildMatchmakerPrompt_prioritizesOppositeGenderProfilesFirst() {
+        val members = QabiltooSeedMembers.ALL_21_MEMBERS.filter { it.role != "admin" }
+        val maleUser = members.first { it.gender == "male" }
+        val prompt = MatchmakerAiService.buildMatchmakerPrompt(
+            userKeywords = "Suggest compatible Rishtas",
+            myProfile = maleUser,
+            directoryProfiles = members,
+            recentHistory = emptyList(),
+        )
+        val firstFemaleIdx = prompt.indexOf("gender=female")
+        val firstMaleIdx = prompt.indexOf("gender=male", startIndex = prompt.indexOf("LIVE QABILTOO MEMBER DIRECTORY"))
+        assertTrue(firstFemaleIdx > 0 && firstMaleIdx > firstFemaleIdx)
     }
 }

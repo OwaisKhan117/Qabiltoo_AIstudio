@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.Call
@@ -37,9 +39,12 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Mosque
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
@@ -70,10 +75,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.qabiltoo.MemberProfile
+import com.example.qabiltoo.PhotoRequestItem
+import com.example.qabiltoo.PhotoRequestStatus
 import com.example.qabiltoo.ProposalItem
 import com.example.qabiltoo.ProposalStatus
 import com.example.qabiltoo.QabiltooContentData
 import com.example.qabiltoo.QabiltooSeedMembers
+import com.example.ui.theme.QabiltooEmerald
+import com.example.ui.theme.QabiltooEmeraldDeep
 import com.example.ui.theme.QabiltooGold
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -81,31 +90,34 @@ import com.example.ui.theme.QabiltooGold
 fun ProfileDetailScreen(
     profile: MemberProfile,
     isOwnProfile: Boolean,
+    isUnlimitedViewer: Boolean,
     photoUnlocked: Boolean,
+    outgoingPhotoRequest: PhotoRequestItem?,
     shortlisted: Boolean,
     contactUnlocked: Boolean,
     activeProposal: ProposalItem?,
     onBack: () -> Unit,
     onEditOwnProfile: () -> Unit,
     onToggleShortlist: () -> Unit,
-    onUnlockContact: () -> Unit,
-    onOpenPricing: () -> Unit,
+    onRequestPhoto: () -> Unit,
+    onViewContactClick: () -> Unit,
     onSendProposal: (String) -> Unit,
     onAcceptProposal: (String) -> Unit,
     onDeclineProposal: (String) -> Unit,
     onOpenChat: () -> Unit,
     onReportMember: (reason: String, details: String) -> Unit,
+    isBlocked: Boolean = false,
+    onToggleBlock: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
     var showProposalDialog by remember { mutableStateOf(false) }
     var showReportDialog by remember { mutableStateOf(false) }
-    var showUnlockDialog by remember { mutableStateOf(false) }
+    var showBlockDialog by remember { mutableStateOf(false) }
 
-    val canShowContactDirectly = isOwnProfile ||
-        photoUnlocked ||
-        contactUnlocked ||
-        profile.contactVisibility == "open"
+    val isMutualMatch = activeProposal?.status == ProposalStatus.ACCEPTED
+    // Only Unlimited members (or own profile / explicitly unlocked) can view contact details
+    val canShowContactDirectly = isOwnProfile || contactUnlocked
 
     if (showProposalDialog) {
         SendProposalDialog(
@@ -129,56 +141,32 @@ fun ProfileDetailScreen(
         )
     }
 
-    if (showUnlockDialog) {
+    if (showBlockDialog) {
         AlertDialog(
-            onDismissRequest = { showUnlockDialog = false },
-            title = { Text("Unlock Contact Details?") },
+            onDismissRequest = { showBlockDialog = false },
+            title = { Text(if (isBlocked) "Unblock ${profile.displayName}?" else "Block ${profile.displayName}?") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (profile.contactVisibility == "private") {
-                        Text(
-                            text = "${profile.displayName} has set their contact details to Private. Please send a dignified Halal Proposal first so families can connect respectfully.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                Text(
+                    if (isBlocked) {
+                        "Unblocking allows ${profile.displayName} to appear in your Discover and Picks again."
                     } else {
-                        Text(
-                            text = "Confirm unlocking ${profile.displayName}'s family contact card. Please introduce yourself with salam and adab, and involve your Wali early.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                }
+                        "Blocking hides ${profile.displayName} from your Discover feed, Today's Picks, and proposal requests immediately."
+                    },
+                )
             },
             confirmButton = {
-                if (profile.contactVisibility == "private") {
-                    Button(
-                        onClick = {
-                            showUnlockDialog = false
-                            showProposalDialog = true
-                        },
-                    ) {
-                        Text("Send Proposal Instead")
-                    }
-                } else {
-                    Button(
-                        onClick = {
-                            showUnlockDialog = false
-                            onUnlockContact()
-                        },
-                        modifier = Modifier.testTag("confirm_unlock_contact_button"),
-                    ) {
-                        Text("Unlock Contact")
-                    }
+                Button(
+                    onClick = {
+                        onToggleBlock()
+                        showBlockDialog = false
+                    },
+                    modifier = Modifier.testTag("confirm_block_button"),
+                ) {
+                    Text(if (isBlocked) "Unblock" else "Block Member")
                 }
             },
             dismissButton = {
-                Row {
-                    TextButton(onClick = { showUnlockDialog = false; onOpenPricing() }) {
-                        Text("Plans")
-                    }
-                    TextButton(onClick = { showUnlockDialog = false }) {
-                        Text("Cancel")
-                    }
-                }
+                TextButton(onClick = { showBlockDialog = false }) { Text("Cancel") }
             },
         )
     }
@@ -235,6 +223,16 @@ fun ProfileDetailScreen(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    IconButton(
+                        onClick = { showBlockDialog = true },
+                        modifier = Modifier.testTag("profile_block_button"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Block,
+                            contentDescription = if (isBlocked) "Unblock member" else "Block member",
+                            tint = if (isBlocked) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -244,6 +242,7 @@ fun ProfileDetailScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            // 1. Hero Card + Photo Gallery / Request Photo Action
             item {
                 Box(
                     modifier = Modifier
@@ -314,37 +313,100 @@ fun ProfileDetailScreen(
                             }
                         }
 
-                        Surface(
-                            color = Color.Black.copy(alpha = 0.30f),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        // Photo Privacy / Request Photo CTA
+                        if (!isOwnProfile && !photoUnlocked) {
+                            val reqStatus = outgoingPhotoRequest?.status
+                            val canRequest = reqStatus == null || reqStatus == PhotoRequestStatus.DECLINED
+                            Button(
+                                enabled = canRequest,
+                                onClick = onRequestPhoto,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = QabiltooGold,
+                                    contentColor = QabiltooEmeraldDeep,
+                                    disabledContainerColor = Color.Black.copy(alpha = 0.35f),
+                                    disabledContentColor = Color.White,
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("detail_request_photo_button"),
                             ) {
-                                Icon(
-                                    imageVector = if (photoUnlocked) Icons.Filled.LockOpen else Icons.Filled.Lock,
-                                    contentDescription = null,
-                                    tint = QabiltooGold,
-                                    modifier = Modifier.size(16.dp),
-                                )
+                                Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
                                 Text(
-                                    text = when {
-                                        isOwnProfile -> "This is your public-safe directory card"
-                                        photoUnlocked -> "Mutual match confirmed — portrait & halal chat unlocked"
-                                        else -> "Photos remain privacy-locked until mutual proposal acceptance"
+                                    text = when (reqStatus) {
+                                        PhotoRequestStatus.PENDING -> "Photo Request Sent (Pending)"
+                                        PhotoRequestStatus.DECLINED -> "Request Photo Again"
+                                        PhotoRequestStatus.ACCEPTED -> "Photos Unlocked"
+                                        null -> "Request Photo"
                                     },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
                                 )
+                            }
+                        } else {
+                            Surface(
+                                color = Color.Black.copy(alpha = 0.30f),
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.LockOpen,
+                                        contentDescription = null,
+                                        tint = QabiltooGold,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = if (isOwnProfile) {
+                                            "This is your public-safe directory card"
+                                        } else {
+                                            "Photos unlocked for your profile"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White,
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
+            // Multi-Photo Gallery Strip when member has uploaded 2–3 photos and they are unlocked
+            if (photoUnlocked && profile.photoGallery.isNotEmpty()) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "Profile Photos (${profile.photoGallery.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            itemsIndexed(profile.photoGallery) { idx, uri ->
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.6f)),
+                                    modifier = Modifier.size(width = 148.dp, height = 186.dp),
+                                ) {
+                                    MemberPhotoImage(
+                                        photoSource = uri,
+                                        fallbackDrawableRes = null,
+                                        contentDescription = "${profile.displayName} photo ${idx + 1}",
+                                        blurred = false,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 2. Personal Introduction & Career
             item {
                 val introLines = buildList {
                     add(profile.bio)
@@ -360,6 +422,7 @@ fun ProfileDetailScreen(
                 )
             }
 
+            // 3. Partner Preference
             if (profile.partnerPreference.isNotBlank()) {
                 item {
                     DetailInfoCard(
@@ -370,6 +433,7 @@ fun ProfileDetailScreen(
                 }
             }
 
+            // 4. Deen & Nikah Intent
             item {
                 val deenLines = buildList {
                     add("Sect & Practice: ${profile.sectAndPractice}")
@@ -395,10 +459,17 @@ fun ProfileDetailScreen(
                 )
             }
 
+            // 5. Dedicated Family Details & Wali Section
             item {
                 val maskedWali = QabiltooSeedMembers.maskPhone(profile.waliPhone)
-                val waliLines = buildList {
-                    add("Guardian: ${profile.waliRelation} (${profile.waliName})")
+                val familyLines = buildList {
+                    if (profile.fatherName.isNotBlank()) add("Father's Name: ${profile.fatherName}")
+                    if (profile.motherName.isNotBlank()) add("Mother's Name: ${profile.motherName}")
+                    if (profile.resolvedFatherOccupation.isNotBlank()) {
+                        add("Father's Occupation: ${profile.resolvedFatherOccupation}")
+                    }
+                    add("Siblings: ${profile.brothersCount} Brother(s) · ${profile.sistersCount} Sister(s)")
+                    add("Wali / Guardian: ${profile.waliRelation} (${profile.waliName})")
                     add("Wali Status: ${if (profile.waliActive) "Verified & actively participating" else "Shared respectfully upon family acceptance"}")
                     if (maskedWali != null) {
                         add(
@@ -409,21 +480,24 @@ fun ProfileDetailScreen(
                             },
                         )
                     }
-                    add(profile.familySummary)
+                    if (profile.familySummary.isNotBlank()) {
+                        add(profile.familySummary)
+                    }
                 }
                 DetailInfoCard(
-                    title = "Family & Wali Guardian",
+                    title = "Family Details & Wali Guardian",
                     icon = Icons.Filled.Diversity3,
-                    lines = waliLines,
+                    lines = familyLines,
                 )
             }
 
+            // 6. Contact Card (Strictly gated by Unlimited Membership for non-own profiles)
             if (!isOwnProfile) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.55f)),
                         shape = RoundedCornerShape(18.dp),
                     ) {
                         Column(
@@ -441,7 +515,7 @@ fun ProfileDetailScreen(
                                     modifier = Modifier.size(20.dp),
                                 )
                                 Text(
-                                    text = "Family Contact Card",
+                                    text = "Family Contact Details",
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -482,12 +556,20 @@ fun ProfileDetailScreen(
                                 }
                             } else {
                                 Text(
-                                    text = "Direct phone & email stay protected for modesty. Unlock respectfully or connect through a mutual proposal.",
+                                    text = if (isUnlimitedViewer) {
+                                        "Your Unlimited plan includes direct contact access. Tap below to unlock ${profile.displayName}'s family contact details."
+                                    } else {
+                                        "Direct member & Wali contact details are exclusively available to Unlimited members. Tap below to view Unlimited Membership plans."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                                OutlinedButton(
-                                    onClick = { showUnlockDialog = true },
+                                Button(
+                                    onClick = onViewContactClick,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (isUnlimitedViewer) QabiltooEmerald else QabiltooGold,
+                                        contentColor = if (isUnlimitedViewer) Color.White else QabiltooEmeraldDeep,
+                                    ),
                                     shape = RoundedCornerShape(12.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp),
                                     modifier = Modifier
@@ -495,10 +577,15 @@ fun ProfileDetailScreen(
                                         .height(48.dp)
                                         .testTag("detail_unlock_contact_button"),
                                 ) {
-                                    Icon(Icons.Filled.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = if (isUnlimitedViewer) Icons.Filled.LockOpen else Icons.Filled.WorkspacePremium,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = "View / Unlock Contact Details",
+                                        text = if (isUnlimitedViewer) "View Contact Details" else "View Contact (Unlimited)",
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -508,8 +595,13 @@ fun ProfileDetailScreen(
                     }
                 }
             }
+
+            item {
+                CallForGuidanceCard(compact = true)
+            }
         }
 
+        // Bottom Sticky CTA Bar
         Surface(
             tonalElevation = 3.dp,
             shadowElevation = 6.dp,
@@ -537,7 +629,7 @@ fun ProfileDetailScreen(
                         }
                     }
 
-                    photoUnlocked -> {
+                    isMutualMatch -> {
                         Button(
                             onClick = onOpenChat,
                             shape = RoundedCornerShape(14.dp),

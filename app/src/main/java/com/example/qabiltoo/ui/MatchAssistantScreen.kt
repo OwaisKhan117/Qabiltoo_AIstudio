@@ -49,6 +49,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -76,6 +77,11 @@ import com.example.ui.theme.QabiltooEmerald
 import com.example.ui.theme.QabiltooEmeraldDeep
 import com.example.ui.theme.QabiltooGold
 
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MatchAssistantScreen(
@@ -87,6 +93,7 @@ fun MatchAssistantScreen(
     onResetConversation: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onToggleShortlist: (String) -> Unit,
+    onSendProposal: (String, String) -> Unit = { _, _ -> },
     onApplyFiltersToDiscover: (AdvancedFilterState, String) -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
@@ -97,31 +104,43 @@ fun MatchAssistantScreen(
     val profilesById = remember(appState.allDirectoryProfiles) {
         appState.allDirectoryProfiles.associateBy { it.id }
     }
+    var proposalTarget by remember { mutableStateOf<MemberProfile?>(null) }
+
+    proposalTarget?.let { target ->
+        SendProposalDialog(
+            member = target,
+            onDismiss = { proposalTarget = null },
+            onConfirm = { note ->
+                onSendProposal(target.id, note)
+                proposalTarget = null
+            },
+        )
+    }
 
     val starterKeywords = remember(appState.myProfile) {
         buildList {
+            add("Suggest my best compatible Rishtas")
             val myCity = appState.myProfile?.city?.takeIf { it.isNotBlank() }
             val myMaslak = appState.myProfile?.maslak?.takeIf { it.isNotBlank() && it != "Prefer not to say" }
             if (myMaslak != null && myCity != null) {
-                add("$myMaslak in $myCity")
+                add("$myMaslak Rishta in $myCity")
             } else if (myCity != null) {
-                add("Matches in $myCity")
+                add("Best matches in $myCity")
             }
-            add("Sunni · Mumbai · Practicing")
-            add("Hyderabad · Doctor or Engineer")
-            add("Deobandi · Delhi or Lucknow")
-            add("Bengaluru · Open to relocate")
-            add("Gold Verified · Wali Active")
-            add("Age 24-30 · Prays 5 times")
+            add("Practicing Doctor or Engineer in Mumbai")
+            add("Deobandi family in Hyderabad or Delhi")
+            add("Open to relocate · Business family")
+            add("Gold Verified · Age 24-30")
         }.distinct().take(6)
     }
 
     val isThinking = assistantState.status is AssistantStatus.Thinking
 
     LaunchedEffect(assistantState.messages.size, assistantState.status) {
-        val totalItems = assistantState.messages.size + 2
-        if (totalItems > 0) {
-            listState.animateScrollToItem(totalItems - 1)
+        val extraFooter = if (isThinking || assistantState.status is AssistantStatus.Error) 1 else 0
+        val totalItems = 1 + assistantState.messages.size + extraFooter
+        if (assistantState.messages.isNotEmpty() || extraFooter > 0) {
+            listState.animateScrollToItem((totalItems - 1).coerceAtLeast(0))
         }
     }
 
@@ -236,6 +255,7 @@ fun MatchAssistantScreen(
                             isThinking = isThinking,
                             onOpenProfile = onOpenProfile,
                             onToggleShortlist = onToggleShortlist,
+                            onRequestProposal = { member -> proposalTarget = member },
                             onKeywordTap = onSendKeywords,
                             onApplyFiltersToDiscover = { extracted ->
                                 val summary = extracted.summaryLabels().joinToString(" · ")
@@ -450,6 +470,7 @@ private fun AiSuggestionBubble(
     isThinking: Boolean,
     onOpenProfile: (String) -> Unit,
     onToggleShortlist: (String) -> Unit,
+    onRequestProposal: (MemberProfile) -> Unit,
     onKeywordTap: (String) -> Unit,
     onApplyFiltersToDiscover: (AiExtractedFilters) -> Unit,
 ) {
@@ -509,8 +530,10 @@ private fun AiSuggestionBubble(
                             profile = profile,
                             photoUnlocked = appState.isPhotoUnlocked(profile.id),
                             shortlisted = profile.id in appState.shortlistedIds,
+                            proposalAlreadySent = appState.proposalFor(profile.id) != null,
                             onViewProfile = { onOpenProfile(profile.id) },
                             onToggleShortlist = { onToggleShortlist(profile.id) },
+                            onSendProposalClick = { onRequestProposal(profile) },
                         )
                     }
                 }
@@ -582,12 +605,14 @@ private fun RecommendedMemberCard(
     profile: MemberProfile,
     photoUnlocked: Boolean,
     shortlisted: Boolean,
+    proposalAlreadySent: Boolean,
     onViewProfile: () -> Unit,
     onToggleShortlist: () -> Unit,
+    onSendProposalClick: () -> Unit,
 ) {
     val maslakLabel = profile.maslak.takeIf { it.isNotBlank() && it != "Prefer not to say" }
     val subtitleLine = buildString {
-        append("${profile.profession} · ${profile.city}")
+        append("${profile.profession} · ${profile.city}, ${profile.country}")
         if (maslakLabel != null) append(" · $maslakLabel")
     }
 
@@ -600,7 +625,7 @@ private fun RecommendedMemberCard(
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
         ),
-        border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
     ) {
         Column(
             modifier = Modifier.padding(12.dp),
@@ -638,8 +663,19 @@ private fun RecommendedMemberCard(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
+                        Surface(
+                            color = QabiltooEmerald,
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Text(
+                                text = "${recommendation.compatibilityScore}% Match",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
                         VerificationBadgeChip(tier = profile.tier)
-                        TrustScorePill(score = profile.trustScore)
                     }
                 }
                 IconButton(
@@ -678,23 +714,51 @@ private fun RecommendedMemberCard(
                 }
             }
 
-            Button(
-                onClick = onViewProfile,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = QabiltooEmerald,
-                    contentColor = Color.White,
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("ai_view_profile_${profile.id}"),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(
-                    text = "View Full Profile",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                OutlinedButton(
+                    onClick = onViewProfile,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("ai_view_profile_${profile.id}"),
+                ) {
+                    Text(
+                        text = "View Profile",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+                Button(
+                    enabled = !proposalAlreadySent,
+                    onClick = onSendProposalClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = QabiltooEmerald,
+                        contentColor = Color.White,
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .height(48.dp)
+                        .testTag("ai_send_proposal_${profile.id}"),
+                ) {
+                    Icon(Icons.Filled.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (proposalAlreadySent) "Sent" else "Send Proposal",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }
@@ -713,7 +777,9 @@ private fun KeywordSuggestionChip(
         shape = RoundedCornerShape(999.dp),
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
         border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.5f)),
-        modifier = Modifier.testTag(testTag),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag(testTag),
     ) {
         Text(
             text = label,

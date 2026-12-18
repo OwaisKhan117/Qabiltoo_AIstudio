@@ -137,8 +137,8 @@ fun ApproachScreen(
                         .clip(RoundedCornerShape(24.dp))
                         .background(QabiltooEmeraldDeep),
                 ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_hero_nikah_1797078056871),
+                    AsyncDrawableImage(
+                        drawableRes = R.drawable.img_hero_nikah_1797078056871,
                         contentDescription = stringResource(R.string.cd_hero_art),
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.matchParentSize(),
@@ -724,8 +724,8 @@ fun StoriesScreen(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (storyPhoto != null) {
-                            Image(
-                                painter = painterResource(id = storyPhoto),
+                            AsyncDrawableImage(
+                                drawableRes = storyPhoto,
                                 contentDescription = story.coupleNames,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier

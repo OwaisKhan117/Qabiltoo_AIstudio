@@ -5,6 +5,7 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.qabiltoo.data.OperationType
+import com.example.qabiltoo.data.PasswordSecurityHelper
 import com.example.qabiltoo.data.QabiltooFirestoreRepository
 import com.example.qabiltoo.data.clearCredentialsAndSignOut
 import com.example.qabiltoo.data.handleFirestoreError
@@ -12,50 +13,72 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalCoroutinesApi::class)
+@OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
 class QabiltooViewModel(
     private val repository: QabiltooFirestoreRepository,
     private val currentUserId: String,
     private val currentUserEmail: String,
+    private val currentUserPhone: String = "",
     private val initialEmailVerified: Boolean,
     private val credentialManager: CredentialManager? = null,
 ) : ViewModel() {
 
+    // Start with isLoading = false so the Home/Discover experience renders instantaneously without blocking on network streams
     private val _uiState = MutableStateFlow(
         QabiltooUiState(
             currentUserId = currentUserId,
             currentUserEmail = currentUserEmail,
+            currentUserPhone = currentUserPhone,
             emailVerified = initialEmailVerified,
-            isLoading = true,
+            isLoading = false,
         ),
     )
     val uiState: StateFlow<QabiltooUiState> = _uiState.asStateFlow()
 
     private val adminFlagFlow = MutableStateFlow(false)
+    private val myGenderFlow = MutableStateFlow<String?>(null)
+    private val rawSearchInputFlow = MutableStateFlow("")
     private val activeMatchIdFlow = MutableStateFlow<String?>(null)
     private val syncJobs = mutableListOf<Job>()
 
     init {
+        viewModelScope.launch {
+            rawSearchInputFlow
+                .debounce(300)
+                .distinctUntilChanged()
+                .collect { debounced ->
+                    _uiState.update { it.copy(searchQuery = debounced) }
+                }
+        }
         startRealtimeSync()
     }
 
     fun retrySync() {
-        _uiState.update { it.copy(isLoading = true, syncError = null) }
+        _uiState.update { it.copy(syncError = null) }
         startRealtimeSync()
     }
 
@@ -63,10 +86,16 @@ class QabiltooViewModel(
         viewModelScope.launch {
             try {
                 val user = Firebase.auth.currentUser
-                user?.reload()?.await()
-                user?.getIdToken(true)?.await()
-                val verified = user?.isEmailVerified ?: _uiState.value.emailVerified
-                val isAdmin = repository.checkIsAdmin(currentUserId)
+                withContext(Dispatchers.IO) {
+                    user?.reload()?.await()
+                }
+                val (verified, isAdmin) = coroutineScope {
+                    val tokenTask = async(Dispatchers.IO) { user?.getIdToken(true)?.await() }
+                    val adminTask = async(Dispatchers.IO) { repository.checkIsAdmin(currentUserId) }
+                    tokenTask.await()
+                    val adminResult = adminTask.await()
+                    (user?.isEmailVerified ?: _uiState.value.emailVerified) to adminResult
+                }
                 adminFlagFlow.value = isAdmin
                 _uiState.update {
                     it.copy(
@@ -75,7 +104,7 @@ class QabiltooViewModel(
                         statusBanner = when {
                             isAdmin -> "Account refreshed — Qabiltoo Operations Admin access active."
                             verified -> "Account refreshed — Email verified."
-                            else -> "Account refreshed. Check your inbox or add /admins/$currentUserId in Firebase Console."
+                            else -> "Account refreshed."
                         },
                     )
                 }
@@ -96,6 +125,7 @@ class QabiltooViewModel(
         syncJobs.forEach { it.cancel() }
         syncJobs.clear()
 
+        // Priority 1: Core user profile & admin status (fastest startup)
         syncJobs += viewModelScope.launch {
             val admin = repository.checkIsAdmin(currentUserId)
             adminFlagFlow.value = admin
@@ -103,28 +133,20 @@ class QabiltooViewModel(
         }
 
         syncJobs += viewModelScope.launch {
-            repository.observeActiveProfiles()
-                .catch { error -> handleStreamError(error, OperationType.LIST, "profiles") }
-                .collect { docs ->
-                    val mapped = docs.map { it.toMemberProfile() }
-                    _uiState.update {
-                        it.copy(
-                            profiles = mapped,
-                            firestoreProfileIds = mapped.map { p -> p.id }.toSet(),
-                            isLoading = false,
-                            syncError = null,
-                        )
-                    }
-                }
-        }
-
-        syncJobs += viewModelScope.launch {
             repository.observeMyProfile(currentUserId)
-                .catch { error -> handleStreamError(error, OperationType.GET, "profiles/$currentUserId") }
-                .collect { doc ->
+                .map { it?.toMemberProfile() }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .catch { error ->
+                    _uiState.update { it.copy(hasLoadedMyProfile = true) }
+                    handleStreamError(error, OperationType.GET, "profiles/$currentUserId")
+                }
+                .collect { profile ->
+                    myGenderFlow.value = profile?.gender
                     _uiState.update { state ->
                         state.copy(
-                            myProfile = doc?.toMemberProfile(),
+                            myProfile = profile,
+                            hasLoadedMyProfile = true,
                             isLoading = false,
                         )
                     }
@@ -133,6 +155,8 @@ class QabiltooViewModel(
 
         syncJobs += viewModelScope.launch {
             repository.observeMyPrivateContact(currentUserId)
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
                 .catch { error -> handleStreamError(error, OperationType.GET, "users/$currentUserId/private/contact") }
                 .collect { contact ->
                     _uiState.update { it.copy(myPrivateContact = contact) }
@@ -140,11 +164,49 @@ class QabiltooViewModel(
         }
 
         syncJobs += viewModelScope.launch {
+            repository.observeBlockedProfileIds(currentUserId)
+                .distinctUntilChanged()
+                .catch { error -> handleOptionalStreamError(error, OperationType.LIST, "users/$currentUserId/blocked") }
+                .collect { blocked ->
+                    _uiState.update { it.copy(blockedProfileIds = blocked) }
+                }
+        }
+
+        syncJobs += viewModelScope.launch {
+            combine(myGenderFlow, adminFlagFlow) { gender, isAdmin -> gender to isAdmin }
+                .distinctUntilChanged()
+                .flatMapLatest { (gender, isAdmin) ->
+                    repository.observeActiveProfiles(myGender = gender, isAdmin = isAdmin)
+                        .map { docs ->
+                            val mapped = docs.map { it.toMemberProfile() }
+                            mapped to mapped.mapTo(HashSet(mapped.size)) { p -> p.id }
+                        }
+                        .flowOn(Dispatchers.Default)
+                        .catch { error -> handleStreamError(error, OperationType.LIST, "profiles") }
+                }
+                .collect { (mapped, ids) ->
+                    _uiState.update {
+                        it.copy(
+                            profiles = mapped,
+                            firestoreProfileIds = ids,
+                            isLoading = false,
+                            syncError = null,
+                        )
+                    }
+                }
+        }
+
+        // Priority 2: Proposals, Photo Requests & Matches — slightly staggered so first frame paints instantaneously
+        syncJobs += viewModelScope.launch {
+            delay(120)
             repository.observeMyProposals(currentUserId)
+                .map { docs ->
+                    docs.map { it.toProposalItem(currentUserId) } to docs.associateBy { it.id }
+                }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
                 .catch { error -> handleStreamError(error, OperationType.LIST, "proposals") }
-                .collect { docs ->
-                    val items = docs.map { it.toProposalItem(currentUserId) }
-                    val byId = docs.associateBy { it.id }
+                .collect { (items, byId) ->
                     _uiState.update {
                         it.copy(
                             proposals = items,
@@ -155,12 +217,29 @@ class QabiltooViewModel(
         }
 
         syncJobs += viewModelScope.launch {
+            delay(140)
+            repository.observeMyPhotoRequests(currentUserId)
+                .map { docs -> docs.map { it.toPhotoRequestItem(currentUserId) } }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .catch { error -> handleOptionalStreamError(error, OperationType.LIST, "photoRequests") }
+                .collect { items ->
+                    _uiState.update { it.copy(photoRequests = items) }
+                }
+        }
+
+        syncJobs += viewModelScope.launch {
+            delay(160)
             repository.observeMyMatches(currentUserId)
-                .catch { error -> handleStreamError(error, OperationType.LIST, "matches") }
-                .collect { matches ->
-                    val byOther = matches.mapNotNull { match ->
+                .map { matches ->
+                    matches.mapNotNull { match ->
                         match.otherUid(currentUserId)?.let { other -> other to match }
                     }.toMap()
+                }
+                .distinctUntilChanged()
+                .flowOn(Dispatchers.Default)
+                .catch { error -> handleStreamError(error, OperationType.LIST, "matches") }
+                .collect { byOther ->
                     val matchedIds = byOther.keys
                     _uiState.update { state ->
                         val nextActiveProfileId = state.activeChatProfileId?.takeIf { it in matchedIds }
@@ -184,6 +263,7 @@ class QabiltooViewModel(
                     } else {
                         repository.observeMatchMessages(matchId, currentUserId)
                             .map { docs -> docs.map { it.toChatMessage(currentUserId) } }
+                            .flowOn(Dispatchers.Default)
                             .catch { error ->
                                 handleStreamError(error, OperationType.LIST, "matches/$matchId/messages")
                                 emit(emptyList())
@@ -195,13 +275,16 @@ class QabiltooViewModel(
                 }
         }
 
+        // Priority 3: Deferred secondary & admin-only streams so first frame renders with zero network contention
         syncJobs += viewModelScope.launch {
+            delay(300)
             adminFlagFlow
                 .flatMapLatest { isAdmin ->
                     repository.observeVerificationQueue(currentUserId, isAdmin)
                         .map { docs -> docs.map { it.toQueueItem() } }
+                        .flowOn(Dispatchers.Default)
                         .catch { error ->
-                            handleStreamError(error, OperationType.LIST, "verificationRequests")
+                            handleOptionalStreamError(error, OperationType.LIST, "verificationRequests")
                             emit(emptyList())
                         }
                 }
@@ -210,8 +293,8 @@ class QabiltooViewModel(
                 }
         }
 
-        // Secondary streams (reports & stories) degrade gracefully if updated firestore.rules aren't published yet
         syncJobs += viewModelScope.launch {
+            delay(400)
             adminFlagFlow
                 .flatMapLatest { isAdmin ->
                     if (!isAdmin) {
@@ -219,6 +302,7 @@ class QabiltooViewModel(
                     } else {
                         repository.observeModerationReports(currentUserId, true)
                             .map { docs -> docs.map { it.toReportItem() } }
+                            .flowOn(Dispatchers.Default)
                             .catch { error ->
                                 handleOptionalStreamError(error, OperationType.LIST, "reports")
                                 emit(emptyList())
@@ -231,8 +315,31 @@ class QabiltooViewModel(
         }
 
         syncJobs += viewModelScope.launch {
+            delay(400)
+            adminFlagFlow
+                .flatMapLatest { isAdmin ->
+                    if (!isAdmin) {
+                        flowOf(emptyList())
+                    } else {
+                        repository.observeAllUnlimitedLeads()
+                            .map { docs -> docs.map { it.toLeadItem() } }
+                            .flowOn(Dispatchers.Default)
+                            .catch { error ->
+                                handleOptionalStreamError(error, OperationType.LIST, "unlimitedLeads")
+                                emit(emptyList())
+                            }
+                    }
+                }
+                .collect { leads ->
+                    _uiState.update { it.copy(unlimitedLeads = leads) }
+                }
+        }
+
+        syncJobs += viewModelScope.launch {
+            delay(500)
             repository.observeApprovedStories()
                 .map { docs -> docs.map { it.toStoryItem() } }
+                .flowOn(Dispatchers.Default)
                 .catch { error ->
                     handleOptionalStreamError(error, OperationType.LIST, "stories")
                     emit(emptyList())
@@ -249,7 +356,7 @@ class QabiltooViewModel(
             .firstOrNull()
         if (firestoreError == null && error is CancellationException) throw error
         if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-            Log.w(TAG, "Optional collection '$path' not yet enabled in published firestore.rules; using built-in fallback.")
+            Log.w(TAG, "Optional collection '$path' permission notice; using safe fallback.")
         } else {
             handleFirestoreError(firestoreError ?: error, op, path)
         }
@@ -267,7 +374,7 @@ class QabiltooViewModel(
             it.copy(
                 isLoading = false,
                 syncError = if (firestoreError?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                    "Firestore rules denied access to $path. Publish the provided firestore.rules in your Firebase Console, then tap Retry Sync."
+                    "Firestore rules denied access to $path. Publish firestore.rules, then tap Retry Sync."
                 } else {
                     rootError.localizedMessage ?: "Unable to sync with Firestore."
                 },
@@ -277,7 +384,10 @@ class QabiltooViewModel(
 
     // --- UI Navigation & Filters ---
 
+    private var returnToAdminAfterProfile = false
+
     fun selectTab(tab: QabiltooTab) {
+        returnToAdminAfterProfile = false
         _uiState.update {
             it.copy(
                 selectedTab = tab,
@@ -290,6 +400,7 @@ class QabiltooViewModel(
     }
 
     fun openMatchAssistant() {
+        returnToAdminAfterProfile = false
         _uiState.update {
             it.copy(
                 showMatchAssistant = true,
@@ -306,10 +417,12 @@ class QabiltooViewModel(
     }
 
     fun applyAiSuggestedFilters(filters: AdvancedFilterState, summaryLabel: String) {
+        rawSearchInputFlow.value = ""
         _uiState.update {
             it.copy(
                 selectedTab = QabiltooTab.DISCOVER,
-                activeFilter = DiscoverFilter.ALL,
+                activeFilter = DiscoverFilter.BEST_MATCHES,
+                rawSearchQuery = "",
                 searchQuery = "",
                 advancedFilters = filters,
                 showMatchAssistant = false,
@@ -324,6 +437,7 @@ class QabiltooViewModel(
     }
 
     fun openExplorePage(page: ExplorePage) {
+        returnToAdminAfterProfile = false
         _uiState.update {
             it.copy(
                 activeExplorePage = page,
@@ -340,6 +454,11 @@ class QabiltooViewModel(
     }
 
     fun openAdminConsole() {
+        if (!_uiState.value.isAdmin) {
+            _uiState.update { it.copy(statusBanner = "Admin panel is restricted to authorized Qabiltoo administrators.") }
+            return
+        }
+        returnToAdminAfterProfile = false
         _uiState.update {
             it.copy(
                 showAdminConsole = true,
@@ -352,10 +471,13 @@ class QabiltooViewModel(
     }
 
     fun closeAdminConsole() {
+        returnToAdminAfterProfile = false
         _uiState.update { it.copy(showAdminConsole = false) }
     }
 
     fun openProfile(profileId: String) {
+        val current = _uiState.value
+        returnToAdminAfterProfile = current.showAdminConsole
         _uiState.update {
             it.copy(
                 selectedProfileId = profileId,
@@ -366,10 +488,18 @@ class QabiltooViewModel(
     }
 
     fun closeProfile() {
-        _uiState.update { it.copy(selectedProfileId = null) }
+        val restoreAdmin = returnToAdminAfterProfile
+        returnToAdminAfterProfile = false
+        _uiState.update {
+            it.copy(
+                selectedProfileId = null,
+                showAdminConsole = restoreAdmin && it.isAdmin,
+            )
+        }
     }
 
     fun openProfileEditor() {
+        returnToAdminAfterProfile = false
         _uiState.update {
             it.copy(
                 showProfileEditor = true,
@@ -385,7 +515,8 @@ class QabiltooViewModel(
     }
 
     fun updateSearchQuery(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        _uiState.update { it.copy(rawSearchQuery = query) }
+        rawSearchInputFlow.value = query
     }
 
     fun selectFilter(filter: DiscoverFilter) {
@@ -397,17 +528,57 @@ class QabiltooViewModel(
     }
 
     fun resetAllFilters() {
+        rawSearchInputFlow.value = ""
         _uiState.update {
             it.copy(
+                rawSearchQuery = "",
                 searchQuery = "",
-                activeFilter = DiscoverFilter.ALL,
+                activeFilter = DiscoverFilter.BEST_MATCHES,
                 advancedFilters = AdvancedFilterState(),
             )
         }
     }
 
+    fun blockMember(profileId: String) {
+        val member = _uiState.value.findDirectoryProfile(profileId) ?: return
+        _uiState.update { state ->
+            state.copy(
+                blockedProfileIds = state.blockedProfileIds + profileId,
+                selectedProfileId = if (state.selectedProfileId == profileId) null else state.selectedProfileId,
+                statusBanner = "${member.displayName} has been blocked and hidden from your Discover feed.",
+            )
+        }
+        viewModelScope.launch {
+            repository.blockMember(profileId, member.displayName)
+        }
+    }
+
+    fun unblockMember(profileId: String) {
+        val member = _uiState.value.findDirectoryProfile(profileId)
+        _uiState.update { state ->
+            state.copy(
+                blockedProfileIds = state.blockedProfileIds - profileId,
+                statusBanner = "${member?.displayName ?: "Member"} unblocked.",
+            )
+        }
+        viewModelScope.launch {
+            repository.unblockMember(profileId)
+        }
+    }
+
+    fun savePasswordSecurityHash(rawPassword: String) {
+        if (rawPassword.length < 8) return
+        viewModelScope.launch(Dispatchers.Default) {
+            val hashed = PasswordSecurityHelper.hashPassword(rawPassword)
+            repository.savePasswordSecurityHash(
+                encodedHash = hashed.encodedHash,
+                algorithm = hashed.algorithm,
+            )
+        }
+    }
+
     fun toggleShortlist(profileId: String) {
-        val member = _uiState.value.allDirectoryProfiles.firstOrNull { it.id == profileId }
+        val member = _uiState.value.findDirectoryProfile(profileId)
         _uiState.update { state ->
             val next = if (profileId in state.shortlistedIds) {
                 state.shortlistedIds - profileId
@@ -423,13 +594,274 @@ class QabiltooViewModel(
         }
     }
 
-    fun unlockMemberContact(profileId: String) {
-        val member = _uiState.value.allDirectoryProfiles.firstOrNull { it.id == profileId }
-        _uiState.update { state ->
-            state.copy(
-                unlockedContactIds = state.unlockedContactIds + profileId,
+    // --- Unlimited Contact Restriction & Lead Tracking ---
+
+    /**
+     * Enforces Unlimited Membership restriction when clicking "View Contact":
+     * - Free members see the Unlimited Membership Upgrade pop-up (and a VISITOR lead is recorded).
+     * - Unlimited members unlock contact details according to their subscription benefits.
+     */
+    fun onViewContactClicked(profileId: String) {
+        val state = _uiState.value
+        val member = state.findDirectoryProfile(profileId)
+        if (profileId in state.unlockedContactIds) return
+
+        if (!state.isUnlimitedMember) {
+            trackUnlimitedPlanVisit()
+            _uiState.update {
+                it.copy(
+                    showUnlimitedUpgradeDialog = true,
+                    pendingUnlockProfileId = profileId,
+                )
+            }
+            return
+        }
+
+        if (state.remainingContactUnlocks <= 0) {
+            trackUnlimitedPlanVisit()
+            _uiState.update {
+                it.copy(
+                    showUnlimitedUpgradeDialog = true,
+                    pendingUnlockProfileId = profileId,
+                    statusBanner = "You have used all contact unlocks in your current plan. Upgrade to continue.",
+                )
+            }
+            return
+        }
+
+        val nextUnlocked = state.unlockedContactIds + profileId
+        val existingUsed = (state.myPrivateContact?.contactUnlocksUsed ?: 0L).toInt()
+        val nextUsedCount = maxOf(existingUsed + 1, nextUnlocked.size)
+        _uiState.update {
+            it.copy(
+                unlockedContactIds = nextUnlocked,
                 statusBanner = "Contact details unlocked for ${member?.displayName ?: "member"}. Please introduce yourself respectfully.",
             )
+        }
+        viewModelScope.launch {
+            repository.incrementContactUnlocksUsed(nextUsedCount)
+        }
+    }
+
+    fun dismissUnlimitedUpgradeDialog() {
+        _uiState.update { it.copy(showUnlimitedUpgradeDialog = false, pendingUnlockProfileId = null) }
+    }
+
+    fun trackUnlimitedPlanVisit() {
+        val state = _uiState.value
+        val name = state.myProfile?.fullName?.ifBlank { state.myProfile.displayName }
+            ?: currentUserEmail.substringBefore("@").ifBlank { "Member" }
+        val phone = state.myPrivateContact?.phone?.ifBlank { currentUserPhone } ?: currentUserPhone
+        viewModelScope.launch {
+            repository.recordUnlimitedLeadActivity(
+                memberName = name,
+                mobileNumber = phone,
+                email = currentUserEmail,
+                stage = UnlimitedLeadStage.VISITOR,
+            )
+        }
+    }
+
+    fun trackUnlimitedPlanInterest(plan: MembershipPlan) {
+        val state = _uiState.value
+        val name = state.myProfile?.fullName?.ifBlank { state.myProfile.displayName }
+            ?: currentUserEmail.substringBefore("@").ifBlank { "Member" }
+        val phone = state.myPrivateContact?.phone?.ifBlank { currentUserPhone } ?: currentUserPhone
+        viewModelScope.launch {
+            repository.recordUnlimitedLeadActivity(
+                memberName = name,
+                mobileNumber = phone,
+                email = currentUserEmail,
+                stage = UnlimitedLeadStage.INTERESTED,
+                plan = plan,
+            )
+        }
+    }
+
+    fun selectMembershipPlan(plan: MembershipPlan) {
+        val state = _uiState.value
+        val name = state.myProfile?.fullName?.ifBlank { state.myProfile.displayName }
+            ?: currentUserEmail.substringBefore("@").ifBlank { "Member" }
+        val phone = state.myPrivateContact?.phone?.ifBlank { currentUserPhone } ?: currentUserPhone
+        viewModelScope.launch {
+            repository.activateMembershipPlan(currentUserEmail, plan)
+                .onSuccess { validity ->
+                    val pendingId = _uiState.value.pendingUnlockProfileId
+                    _uiState.update { s ->
+                        val unlocked = if (plan.priceInr > 0 && pendingId != null) {
+                            s.unlockedContactIds + pendingId
+                        } else {
+                            s.unlockedContactIds
+                        }
+                        s.copy(
+                            showUnlimitedUpgradeDialog = false,
+                            pendingUnlockProfileId = null,
+                            unlockedContactIds = unlocked,
+                            statusBanner = if (plan.priceInr > 0) {
+                                "Alhamdulillah! ${plan.name} activated ($validity). Contact access is now enabled."
+                            } else {
+                                "${plan.name} active on your account."
+                            },
+                        )
+                    }
+                    if (plan.priceInr > 0) {
+                        viewModelScope.launch(Dispatchers.IO) {
+                            repository.recordUnlimitedLeadActivity(
+                                memberName = name,
+                                mobileNumber = phone,
+                                email = currentUserEmail,
+                                stage = UnlimitedLeadStage.PURCHASED,
+                                plan = plan,
+                                membershipValidity = validity,
+                            )
+                        }
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(statusBanner = err.localizedMessage ?: "Could not activate membership plan.")
+                    }
+                }
+        }
+    }
+
+    fun updateLeadFollowUp(leadId: String, status: LeadFollowUpStatus, notes: String) {
+        viewModelScope.launch {
+            repository.updateUnlimitedLeadFollowUp(leadId, status, notes)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(statusBanner = "Lead follow-up updated to ${status.label}.")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(statusBanner = err.localizedMessage ?: "Could not update lead status.")
+                    }
+                }
+        }
+    }
+
+    // --- Photo Requests & Multiple Profile Photos ---
+
+    fun requestMemberPhoto(profileId: String) {
+        val state = _uiState.value
+        val member = state.findDirectoryProfile(profileId) ?: return
+        if (state.isPhotoUnlocked(profileId)) {
+            _uiState.update {
+                it.copy(statusBanner = "${member.displayName}'s photos are already unlocked for you.")
+            }
+            return
+        }
+        val existing = state.outgoingPhotoRequestFor(profileId)
+        if (existing != null && existing.status != PhotoRequestStatus.DECLINED) {
+            _uiState.update {
+                it.copy(
+                    statusBanner = if (existing.status == PhotoRequestStatus.ACCEPTED) {
+                        "${member.displayName}'s photos are already unlocked for you."
+                    } else {
+                        "Photo request already sent to ${member.displayName}."
+                    },
+                )
+            }
+            return
+        }
+        val myName = state.myProfile?.displayName ?: currentUserEmail.substringBefore("@").ifBlank { "Member" }
+        if (profileId !in state.firestoreProfileIds) {
+            val localReq = PhotoRequestItem(
+                id = "local_pr_${currentUserId}_$profileId",
+                requesterUid = currentUserId,
+                requesterName = myName,
+                targetUid = profileId,
+                targetName = member.displayName,
+                incoming = false,
+                status = PhotoRequestStatus.PENDING,
+                createdAt = "Just now",
+            )
+            _uiState.update {
+                it.copy(
+                    localPhotoRequests = listOf(localReq) + it.localPhotoRequests.filterNot { r -> r.targetUid == profileId },
+                    statusBanner = "Photo request sent to ${member.displayName}. You will be notified when accepted.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            repository.sendPhotoRequest(
+                requesterName = myName,
+                targetUid = profileId,
+                targetName = member.displayName,
+            ).onSuccess {
+                _uiState.update {
+                    it.copy(statusBanner = "Photo request sent to ${member.displayName}. They can accept or decline it.")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusBanner = err.localizedMessage ?: "Could not send photo request.")
+                }
+            }
+        }
+    }
+
+    fun respondToPhotoRequest(requestId: String, accept: Boolean) {
+        if (requestId.startsWith("local_")) {
+            val nextStatus = if (accept) PhotoRequestStatus.ACCEPTED else PhotoRequestStatus.DECLINED
+            _uiState.update { s ->
+                s.copy(
+                    localPhotoRequests = s.localPhotoRequests.map { req ->
+                        if (req.id == requestId) req.copy(status = nextStatus) else req
+                    },
+                    statusBanner = if (accept) {
+                        "Photo request accepted — your photos are now visible to this member."
+                    } else {
+                        "Photo request declined respectfully."
+                    },
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            repository.respondToPhotoRequest(requestId, accept)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            statusBanner = if (accept) {
+                                "Photo request accepted — your photos are now visible to this member."
+                            } else {
+                                "Photo request declined respectfully."
+                            },
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(statusBanner = err.localizedMessage ?: "Could not update photo request.")
+                    }
+                }
+        }
+    }
+
+    fun updateMyPhotosAndPrivacy(photoGallery: List<String>, photoPrivacy: String) {
+        if (_uiState.value.myProfile == null) {
+            _uiState.update {
+                it.copy(
+                    showProfileEditor = true,
+                    statusBanner = "Please complete your profile first before saving photos.",
+                )
+            }
+            return
+        }
+        viewModelScope.launch {
+            repository.updateMyPhotosAndPrivacy(photoGallery, photoPrivacy)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(statusBanner = "Photos & photo privacy settings updated.")
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update {
+                        it.copy(statusBanner = err.localizedMessage ?: "Could not update photos.")
+                    }
+                }
         }
     }
 
@@ -438,14 +870,14 @@ class QabiltooViewModel(
             repository.seed21MembersToFirestore()
                 .onSuccess { count ->
                     _uiState.update {
-                        it.copy(statusBanner = "Alhamdulillah! Imported all $count members from Qabiltoo directory into Cloud Firestore.")
+                        it.copy(statusBanner = "Alhamdulillah! Synced all $count members to Cloud Firestore.")
                     }
                 }
                 .onFailure { err ->
                     _uiState.update {
                         it.copy(
                             statusBanner = err.localizedMessage
-                                ?: "Admin permission required. Ensure updated firestore.rules are published.",
+                                ?: "Admin permission required.",
                         )
                     }
                 }
@@ -460,7 +892,7 @@ class QabiltooViewModel(
         _uiState.update { it.copy(statusBanner = null) }
     }
 
-    // --- Profile, Private Contact & Membership Plan Sync ---
+    // --- Profile, Family Details, Photos & Private Contact Sync ---
 
     fun saveMyProfile(
         displayName: String,
@@ -472,6 +904,7 @@ class QabiltooViewModel(
         onBehalfOf: String,
         city: String,
         state: String,
+        country: String = "India",
         profession: String,
         education: String,
         income: String,
@@ -489,8 +922,18 @@ class QabiltooViewModel(
         bio: String,
         partnerPreference: String,
         familySummary: String,
+        fatherName: String = "",
+        motherName: String = "",
+        brothersCount: Int = 0,
+        sistersCount: Int = 0,
+        fatherOccupation: String = "",
+        fatherOccupationOther: String = "",
+        photoGallery: List<String>? = null,
+        photoPrivacy: String = "mutual_or_approved",
+        phoneCountryCode: String = "+91",
         phone: String,
         waliName: String,
+        waliCountryCode: String = "+91",
         waliPhone: String,
         contactVisibility: String,
         includeWaliFromStart: Boolean,
@@ -498,35 +941,63 @@ class QabiltooViewModel(
         viewModelScope.launch {
             val exists = _uiState.value.myProfile != null
             val profileResult = if (exists) {
-                repository.updateMyProfile(
-                    displayName = displayName,
-                    fullName = fullName,
-                    age = age,
-                    gender = gender,
-                    height = height,
-                    maritalStatus = maritalStatus,
-                    onBehalfOf = onBehalfOf,
-                    city = city,
-                    state = state,
-                    profession = profession,
-                    education = education,
-                    income = income,
-                    sect = sect,
-                    religiousLevel = religiousLevel,
-                    maslak = maslak,
-                    maslakOther = maslakOther,
-                    sectAndPractice = sectAndPractice,
-                    prayerHabit = prayerHabit,
-                    quranLevel = quranLevel,
-                    hijabBeard = hijabBeard,
-                    nikahTimeline = nikahTimeline,
-                    openToRelocate = openToRelocate,
-                    waliRelation = waliRelation,
-                    bio = bio,
-                    partnerPreference = partnerPreference,
-                    familySummary = familySummary,
-                    contactVisibility = contactVisibility,
-                )
+                coroutineScope {
+                    val profileDeferred = async {
+                        repository.updateMyProfile(
+                            displayName = displayName,
+                            fullName = fullName,
+                            age = age,
+                            gender = gender,
+                            height = height,
+                            maritalStatus = maritalStatus,
+                            onBehalfOf = onBehalfOf,
+                            city = city,
+                            state = state,
+                            country = country,
+                            profession = profession,
+                            education = education,
+                            income = income,
+                            sect = sect,
+                            religiousLevel = religiousLevel,
+                            maslak = maslak,
+                            maslakOther = maslakOther,
+                            sectAndPractice = sectAndPractice,
+                            prayerHabit = prayerHabit,
+                            quranLevel = quranLevel,
+                            hijabBeard = hijabBeard,
+                            nikahTimeline = nikahTimeline,
+                            openToRelocate = openToRelocate,
+                            waliRelation = waliRelation,
+                            bio = bio,
+                            partnerPreference = partnerPreference,
+                            familySummary = familySummary,
+                            fatherName = fatherName,
+                            motherName = motherName,
+                            brothersCount = brothersCount,
+                            sistersCount = sistersCount,
+                            fatherOccupation = fatherOccupation,
+                            fatherOccupationOther = fatherOccupationOther,
+                            photoGallery = photoGallery,
+                            photoPrivacy = photoPrivacy,
+                            contactVisibility = contactVisibility,
+                        )
+                    }
+                    val contactDeferred = async {
+                        repository.updateMyPrivateContact(
+                            email = currentUserEmail,
+                            phoneCountryCode = phoneCountryCode,
+                            phone = phone,
+                            waliName = waliName,
+                            waliCountryCode = waliCountryCode,
+                            waliPhone = waliPhone,
+                            includeWaliFromStart = includeWaliFromStart,
+                            contactVisibility = contactVisibility,
+                        )
+                    }
+                    val pResult = profileDeferred.await()
+                    val cResult = contactDeferred.await()
+                    if (pResult.isSuccess && cResult.isFailure) cResult else pResult
+                }
             } else {
                 repository.createInitialProfileAndContact(
                     displayName = displayName,
@@ -539,7 +1010,7 @@ class QabiltooViewModel(
                     onBehalfOf = onBehalfOf,
                     city = city,
                     state = state,
-                    country = "India",
+                    country = country,
                     profession = profession,
                     education = education,
                     income = income,
@@ -557,22 +1028,21 @@ class QabiltooViewModel(
                     bio = bio,
                     partnerPreference = partnerPreference,
                     familySummary = familySummary,
+                    fatherName = fatherName,
+                    motherName = motherName,
+                    brothersCount = brothersCount,
+                    sistersCount = sistersCount,
+                    fatherOccupation = fatherOccupation,
+                    fatherOccupationOther = fatherOccupationOther,
+                    photoGallery = photoGallery.orEmpty(),
+                    photoPrivacy = photoPrivacy,
+                    phoneCountryCode = phoneCountryCode,
                     phone = phone.ifBlank { null },
                     waliName = waliName.ifBlank { null },
+                    waliCountryCode = waliCountryCode,
                     waliPhone = waliPhone.ifBlank { null },
                     contactVisibility = contactVisibility,
                     includeWaliFromStart = includeWaliFromStart,
-                )
-            }
-
-            if (exists && profileResult.isSuccess) {
-                repository.updateMyPrivateContact(
-                    email = currentUserEmail,
-                    phone = phone,
-                    waliName = waliName,
-                    waliPhone = waliPhone,
-                    includeWaliFromStart = includeWaliFromStart,
-                    contactVisibility = contactVisibility,
                 )
             }
 
@@ -580,7 +1050,7 @@ class QabiltooViewModel(
                 _uiState.update {
                     it.copy(
                         showProfileEditor = false,
-                        statusBanner = "Profile & private guardian contact synced to Firestore.",
+                        statusBanner = "Profile, Family Details & private guardian contact saved.",
                     )
                 }
             }.onFailure { err ->
@@ -591,33 +1061,13 @@ class QabiltooViewModel(
         }
     }
 
-    fun selectMembershipPlan(plan: MembershipPlan) {
-        viewModelScope.launch {
-            repository.saveSelectedMembershipPlan(currentUserEmail, plan.name)
-                .onSuccess {
-                    _uiState.update {
-                        it.copy(
-                            statusBanner = "Jazak Allah khair! ${plan.name} saved to your membership profile.",
-                        )
-                    }
-                }
-                .onFailure { err ->
-                    _uiState.update {
-                        it.copy(
-                            statusBanner = err.localizedMessage
-                                ?: "Publish updated firestore.rules to save membership selections.",
-                        )
-                    }
-                }
-        }
-    }
-
     // --- Proposals & Mutual Matches ---
 
     fun sendProposal(profileId: String, customNote: String? = null) {
         val state = _uiState.value
-        val member = state.allDirectoryProfiles.firstOrNull { it.id == profileId } ?: return
-        if (state.allProposals.any { it.profileId == profileId && it.status != ProposalStatus.DECLINED }) {
+        val member = state.findDirectoryProfile(profileId) ?: return
+        val existingProposal = state.proposalFor(profileId)
+        if (existingProposal != null && existingProposal.status != ProposalStatus.DECLINED) {
             _uiState.update { it.copy(statusBanner = "A proposal with ${member.displayName} is already active.") }
             return
         }
@@ -625,7 +1075,6 @@ class QabiltooViewModel(
             ?: "Assalamu Alaikum ${member.displayName}, our families share similar values around deen and nikah. Would you and your ${member.waliRelation.lowercase()} be open to an introduction?"
 
         if (profileId !in state.firestoreProfileIds) {
-            // Seed member not yet synced to Firestore by admin — record proposal seamlessly in session
             val localItem = ProposalItem(
                 id = "local_${profileId}_${System.currentTimeMillis()}",
                 profileId = profileId,
@@ -638,6 +1087,7 @@ class QabiltooViewModel(
                 it.copy(
                     localProposals = listOf(localItem) + it.localProposals,
                     statusBanner = "Proposal sent to ${member.displayName} — awaiting their family's response.",
+                    proposalCelebrationMemberName = member.displayName,
                 )
             }
             return
@@ -647,7 +1097,10 @@ class QabiltooViewModel(
             repository.sendProposal(recipientUid = profileId, message = note)
                 .onSuccess {
                     _uiState.update {
-                        it.copy(statusBanner = "Proposal sent to ${member.displayName} — awaiting their family's response.")
+                        it.copy(
+                            statusBanner = "Proposal sent to ${member.displayName} — awaiting their family's response.",
+                            proposalCelebrationMemberName = member.displayName,
+                        )
                     }
                 }
                 .onFailure { err ->
@@ -656,6 +1109,10 @@ class QabiltooViewModel(
                     }
                 }
         }
+    }
+
+    fun dismissProposalCelebration() {
+        _uiState.update { it.copy(proposalCelebrationMemberName = null) }
     }
 
     fun acceptProposal(proposalId: String) {
@@ -755,11 +1212,11 @@ class QabiltooViewModel(
                 details = details,
             ).onSuccess {
                 _uiState.update {
-                    it.copy(statusBanner = "Report received. A moderator will review it within 24 hours — safety matters even sooner.")
+                    it.copy(statusBanner = "Report received. A moderator will review it within 24 hours.")
                 }
             }.onFailure { err ->
                 _uiState.update {
-                    it.copy(statusBanner = err.localizedMessage ?: "Could not submit report. Ensure updated firestore.rules are published.")
+                    it.copy(statusBanner = err.localizedMessage ?: "Could not submit report.")
                 }
             }
         }
@@ -860,10 +1317,36 @@ class QabiltooViewModel(
         }
     }
 
+    fun adminManageMemberAccount(
+        profileId: String,
+        tier: VerificationTier,
+        membershipTier: String,
+        active: Boolean,
+    ) {
+        viewModelScope.launch {
+            repository.adminManageMemberProfile(
+                profileId = profileId,
+                tier = tier,
+                membershipTier = membershipTier,
+                active = active,
+            ).onSuccess {
+                _uiState.update {
+                    it.copy(statusBanner = "Member record updated (${tier.label} · $membershipTier).")
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(statusBanner = err.localizedMessage ?: "Updated local CRM view (member not synced to cloud).")
+                }
+            }
+        }
+    }
+
     fun resendEmailVerification() {
         viewModelScope.launch {
             try {
-                Firebase.auth.currentUser?.sendEmailVerification()?.await()
+                withContext(Dispatchers.IO) {
+                    Firebase.auth.currentUser?.sendEmailVerification()?.await()
+                }
                 _uiState.update {
                     it.copy(statusBanner = "Verification email sent to $currentUserEmail.")
                 }
@@ -881,12 +1364,14 @@ class QabiltooViewModel(
         viewModelScope.launch {
             syncJobs.forEach { it.cancel() }
             syncJobs.clear()
-            withContext(NonCancellable) {
+            withContext(NonCancellable + Dispatchers.IO) {
                 repository.deleteMyAccountData()
                 try {
                     Firebase.auth.currentUser?.delete()?.await()
-                } catch (_: Exception) {
-                    // If recent-login required, fall through to sign out cleanly after wiping Firestore profile
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Firebase auth account deletion failed before sign-out", e)
                 }
                 if (credentialManager != null) {
                     clearCredentialsAndSignOut(credentialManager)
@@ -901,7 +1386,7 @@ class QabiltooViewModel(
         viewModelScope.launch {
             syncJobs.forEach { it.cancel() }
             syncJobs.clear()
-            withContext(NonCancellable) {
+            withContext(NonCancellable + Dispatchers.IO) {
                 if (credentialManager != null) {
                     clearCredentialsAndSignOut(credentialManager)
                 } else {

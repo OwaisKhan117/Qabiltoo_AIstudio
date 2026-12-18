@@ -3,12 +3,17 @@ package com.example.qabiltoo.data
 import androidx.annotation.Keep
 import androidx.compose.ui.graphics.Color
 import com.example.qabiltoo.ChatMessage
+import com.example.qabiltoo.LeadFollowUpStatus
 import com.example.qabiltoo.MemberProfile
 import com.example.qabiltoo.ModerationReportItem
+import com.example.qabiltoo.PhotoRequestItem
+import com.example.qabiltoo.PhotoRequestStatus
 import com.example.qabiltoo.ProposalItem
 import com.example.qabiltoo.ProposalStatus
 import com.example.qabiltoo.ReportStatus
 import com.example.qabiltoo.SuccessStoryItem
+import com.example.qabiltoo.UnlimitedLeadItem
+import com.example.qabiltoo.UnlimitedLeadStage
 import com.example.qabiltoo.VerificationDecision
 import com.example.qabiltoo.VerificationQueueItem
 import com.example.qabiltoo.VerificationTier
@@ -42,6 +47,10 @@ data class ProfileDoc(
     val height: String = "5 ft 6 in",
     val maritalStatus: String = "Never Married",
     val onBehalfOf: String = "self",
+    val nationality: String = "Indian",
+    val motherTongue: String = "Urdu",
+    val ethnicity: String = "North Indian / South Asian",
+    val caste: String = "",
     val city: String = "",
     val state: String = "",
     val country: String = "India",
@@ -65,7 +74,15 @@ data class ProfileDoc(
     val bio: String = "",
     val partnerPreference: String = "",
     val familySummary: String = "",
+    val fatherName: String = "",
+    val motherName: String = "",
+    val brothersCount: Long = 0L,
+    val sistersCount: Long = 0L,
+    val fatherOccupation: String = "",
+    val fatherOccupationOther: String = "",
     val photoKey: String? = null,
+    val photoGallery: List<String> = emptyList(),
+    val photoPrivacy: String = "mutual_or_approved",
     val membershipTier: String = "Free",
     val contactVisibility: String = "after_accept",
     val role: String = "member",
@@ -115,7 +132,15 @@ data class ProfileDoc(
             bio = bio.ifBlank { "Seeking a sincere, family-oriented nikah rooted in faith." },
             partnerPreference = partnerPreference,
             familySummary = familySummary.ifBlank { "Respectful Muslim family welcoming serious introductions." },
+            fatherName = fatherName,
+            motherName = motherName,
+            brothersCount = brothersCount.toInt().coerceIn(0, 20),
+            sistersCount = sistersCount.toInt().coerceIn(0, 20),
+            fatherOccupation = fatherOccupation,
+            fatherOccupationOther = fatherOccupationOther,
             photoKey = photoKey ?: seedMatch?.photoKey,
+            photoGallery = photoGallery.take(3),
+            photoPrivacy = photoPrivacy.ifBlank { "mutual_or_approved" },
             membershipTier = membershipTier.ifBlank { "Free" },
             contactEmail = seedMatch?.contactEmail,
             contactPhone = seedMatch?.contactPhone,
@@ -125,6 +150,11 @@ data class ProfileDoc(
             avatarSecondary = palette.second,
             featured = parsedTier != VerificationTier.BLUE || trustScore >= 85L,
             isSeededDemo = seedMatch != null,
+            createdAtMillis = createdAt?.toDate()?.time ?: 0L,
+            nationality = nationality.ifBlank { seedMatch?.nationality ?: "Indian" },
+            motherTongue = motherTongue.ifBlank { seedMatch?.motherTongue ?: "Urdu" },
+            ethnicity = ethnicity.ifBlank { seedMatch?.ethnicity ?: "North Indian / South Asian" },
+            caste = caste.ifBlank { seedMatch?.caste ?: "" },
         )
     }
 }
@@ -135,10 +165,17 @@ data class PrivateContactDoc(
     @DocumentId val id: String = "",
     val userId: String = "",
     val email: String = "",
+    val phoneCountryCode: String? = "+91",
     val phone: String? = null,
     val waliName: String? = null,
+    val waliCountryCode: String? = "+91",
     val waliPhone: String? = null,
     val selectedPlan: String? = null,
+    val membershipStatus: String = "FREE",
+    val membershipPriceInr: Long = 0L,
+    val membershipValidUntil: String? = null,
+    val contactUnlocksTotal: Long = 0L,
+    val contactUnlocksUsed: Long = 0L,
     val contactVisibility: String = "after_accept",
     val includeWaliFromStart: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -168,6 +205,35 @@ data class ProposalDoc(
             message = message,
             sentAt = formatTimestampShort(createdAt ?: updatedAt),
             status = parsedStatus,
+        )
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class PhotoRequestDoc(
+    @DocumentId val id: String = "",
+    val requesterUid: String = "",
+    val requesterName: String = "",
+    val targetUid: String = "",
+    val targetName: String = "",
+    val participantUids: List<String> = emptyList(),
+    val status: String = "PENDING",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    fun toPhotoRequestItem(currentUserId: String): PhotoRequestItem {
+        val incoming = targetUid == currentUserId
+        val parsed = PhotoRequestStatus.entries.firstOrNull { it.name == status } ?: PhotoRequestStatus.PENDING
+        return PhotoRequestItem(
+            id = id,
+            requesterUid = requesterUid,
+            requesterName = requesterName.ifBlank { "Member" },
+            targetUid = targetUid,
+            targetName = targetName.ifBlank { "Member" },
+            incoming = incoming,
+            status = parsed,
+            createdAt = formatTimestampShort(createdAt ?: updatedAt),
         )
     }
 }
@@ -295,6 +361,49 @@ data class SuccessStoryDoc(
         marriedAt = marriedAt.ifBlank { "Recently" },
         featured = featured,
     )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class UnlimitedLeadDoc(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val profileId: String = "",
+    val memberName: String = "",
+    val mobileNumber: String? = null,
+    val email: String? = null,
+    val stage: String = "VISITOR",
+    val planId: String? = null,
+    val planName: String? = null,
+    val planPriceInr: Long? = null,
+    val membershipValidity: String? = null,
+    val followUpStatus: String = "PENDING",
+    val followUpNotes: String? = null,
+    @ServerTimestamp val activityAt: Timestamp? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+    fun toLeadItem(): UnlimitedLeadItem {
+        val parsedStage = UnlimitedLeadStage.entries.firstOrNull { it.name == stage } ?: UnlimitedLeadStage.VISITOR
+        val parsedFollowUp = LeadFollowUpStatus.entries.firstOrNull { it.name == followUpStatus }
+            ?: LeadFollowUpStatus.PENDING
+        return UnlimitedLeadItem(
+            id = id,
+            userId = userId,
+            profileId = profileId.ifBlank { userId },
+            memberName = memberName.ifBlank { "Member" },
+            mobileNumber = mobileNumber.orEmpty(),
+            email = email.orEmpty(),
+            stage = parsedStage,
+            planId = planId.orEmpty(),
+            planName = planName.orEmpty(),
+            planPriceInr = (planPriceInr ?: 0L).toInt(),
+            membershipValidity = membershipValidity.orEmpty(),
+            followUpStatus = parsedFollowUp,
+            followUpNotes = followUpNotes.orEmpty(),
+            activityAt = formatTimestampShort(activityAt ?: updatedAt ?: createdAt),
+        )
+    }
 }
 
 fun computeInitials(name: String): String {

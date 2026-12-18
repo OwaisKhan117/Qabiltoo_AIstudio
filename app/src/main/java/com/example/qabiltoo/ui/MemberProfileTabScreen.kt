@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Visibility
@@ -73,6 +74,7 @@ import com.example.ui.theme.QabiltooGold
 fun MemberProfileTabScreen(
     uiState: QabiltooUiState,
     onEditProfile: () -> Unit,
+    onUpdatePhotos: (List<String>, String) -> Unit,
     onPreviewPublicProfile: (String) -> Unit,
     onSubmitVerification: (String, String, VerificationTier) -> Unit,
     onOpenExplorePage: (ExplorePage) -> Unit,
@@ -87,6 +89,9 @@ fun MemberProfileTabScreen(
     val mySubmissions = uiState.verificationQueue.filter { it.profileId == uiState.currentUserId }
     val pendingAdminReviews = uiState.verificationQueue.count { it.decision == VerificationDecision.PENDING }
     val openAdminReports = uiState.moderationReports.count { it.status == ReportStatus.OPEN }
+    val accountIdentity = uiState.currentUserEmail.ifBlank {
+        uiState.currentUserPhone.ifBlank { privateContact?.phone.orEmpty().ifBlank { "Qabiltoo Member" } }
+    }
 
     var docSummary by rememberSaveable { mutableStateOf("Government ID (Aadhaar / Passport) + Selfie") }
     var waliNote by rememberSaveable { mutableStateOf("Father / Family reference confirmed") }
@@ -157,7 +162,7 @@ fun MemberProfileTabScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = myProfile?.let { "${it.profession} • ${it.city}" } ?: uiState.currentUserEmail,
+                                    text = myProfile?.let { "${it.profession} • ${it.city}, ${it.country}" } ?: accountIdentity,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color.White.copy(alpha = 0.85f),
                                     maxLines = 1,
@@ -230,17 +235,52 @@ fun MemberProfileTabScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                ProfileStatTile("Proposals", "${uiState.proposals.size}", Modifier.weight(1f))
+                ProfileStatTile("Proposals", "${uiState.allProposals.size}", Modifier.weight(1f))
                 ProfileStatTile("Matches", "${uiState.mutualMatchIds.size}", Modifier.weight(1f))
                 ProfileStatTile(
                     label = "Plan",
-                    value = privateContact?.selectedPlan?.substringBefore(" ") ?: "Free",
+                    value = privateContact?.selectedPlan?.substringBefore(" ")?.ifBlank { "Free" } ?: "Free",
                     modifier = Modifier.weight(1f),
                 )
             }
         }
 
-        // 3. Admin Operations Entry (visible ONLY to verified Admins)
+        // 3. Multi-Photo Gallery & Privacy Manager (2–3 photos)
+        if (myProfile != null) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.55f)),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(Icons.Filled.PhotoLibrary, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = "My Photos & Privacy",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        MultiPhotoGalleryManager(
+                            photos = myProfile.photoGallery,
+                            photoPrivacy = myProfile.photoPrivacy,
+                            onPhotosChange = { updated -> onUpdatePhotos(updated, myProfile.photoPrivacy) },
+                            onPrivacyChange = { privacy -> onUpdatePhotos(myProfile.photoGallery, privacy) },
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. Admin Operations Entry (visible ONLY to verified Admins — never regular members)
         if (uiState.isAdmin) {
             item {
                 Card(
@@ -259,13 +299,13 @@ fun MemberProfileTabScreen(
                         ) {
                             Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = "Qabiltoo Operations (Admin Access)",
+                                text = "Qabiltoo Admin Panel",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                             )
                         }
                         Text(
-                            text = "$pendingAdminReviews pending verification requests · $openAdminReports open safety reports",
+                            text = "${uiState.unlimitedLeads.size} Unlimited leads · $pendingAdminReviews pending verifications · $openAdminReports open reports",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -277,14 +317,19 @@ fun MemberProfileTabScreen(
                                 .height(48.dp)
                                 .testTag("profile_open_admin_console"),
                         ) {
-                            Text("Open Operations Console")
+                            Text("Open Admin Panel & Unlimited Tracking")
                         }
                     }
                 }
             }
         }
 
-        // 4. Membership & Account Email Card
+        // 5. Call for Guidance — Qabiltoo Customer Support
+        item {
+            CallForGuidanceCard()
+        }
+
+        // 6. Membership & Account Card
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -304,16 +349,25 @@ fun MemberProfileTabScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = "Account & Membership", style = MaterialTheme.typography.titleMedium)
                             Text(
-                                text = uiState.currentUserEmail,
+                                text = accountIdentity,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (uiState.isUnlimitedMember && !privateContact?.membershipValidUntil.isNullOrBlank()) {
+                                Text(
+                                    text = "${privateContact?.selectedPlan} · Valid until ${privateContact?.membershipValidUntil}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = QabiltooEmerald,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
+                        val verifiedBadge = uiState.emailVerified
                         Surface(
-                            color = if (uiState.emailVerified) {
+                            color = if (verifiedBadge) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
                                 MaterialTheme.colorScheme.secondaryContainer
@@ -323,7 +377,7 @@ fun MemberProfileTabScreen(
                             Text(
                                 text = if (uiState.emailVerified) "Email Verified" else "Unverified",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (uiState.emailVerified) {
+                                color = if (verifiedBadge) {
                                     MaterialTheme.colorScheme.onPrimaryContainer
                                 } else {
                                     MaterialTheme.colorScheme.onSecondaryContainer
@@ -335,7 +389,7 @@ fun MemberProfileTabScreen(
                         }
                     }
 
-                    if (!uiState.emailVerified) {
+                    if (!uiState.emailVerified && uiState.currentUserEmail.isNotBlank()) {
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -364,7 +418,7 @@ fun MemberProfileTabScreen(
                         ) {
                             Icon(Icons.Filled.WorkspacePremium, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Membership", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                            Text("Unlimited Plans", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { onOpenExplorePage(ExplorePage.TRUST) },
@@ -382,7 +436,7 @@ fun MemberProfileTabScreen(
             }
         }
 
-        // 5. Public Bio, Deen & Private Guardian Details Summary
+        // 7. Public Bio, Deen, Dedicated Family Details & Private Wali Summary
         if (myProfile != null) {
             item {
                 Card(
@@ -410,7 +464,7 @@ fun MemberProfileTabScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Text(
-                            text = "Nikah Timeline: ${myProfile.nikahTimeline} · Open to Relocate: ${if (myProfile.openToRelocate) "Yes" else "No"}",
+                            text = "Location: ${myProfile.city}, ${myProfile.state}, ${myProfile.country} · Relocate: ${if (myProfile.openToRelocate) "Yes" else "No"}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -419,6 +473,62 @@ fun MemberProfileTabScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                    }
+                }
+            }
+
+            // Dedicated Family Details Card
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(18.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Filled.Diversity3, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                Text(text = "Family Details", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = onEditProfile) { Text("Update") }
+                        }
+                        if (myProfile.fatherName.isNotBlank()) {
+                            Text(text = "Father's Name: ${myProfile.fatherName}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (myProfile.motherName.isNotBlank()) {
+                            Text(text = "Mother's Name: ${myProfile.motherName}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (myProfile.resolvedFatherOccupation.isNotBlank()) {
+                            Text(
+                                text = "Father's Occupation: ${myProfile.resolvedFatherOccupation}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        Text(
+                            text = "Siblings: ${myProfile.brothersCount} Brother(s) · ${myProfile.sistersCount} Sister(s)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (myProfile.familySummary.isNotBlank()) {
+                            Text(
+                                text = myProfile.familySummary,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -451,7 +561,7 @@ fun MemberProfileTabScreen(
                             )
                         }
                         Text(
-                            text = "Private Phone: ${privateContact?.phone?.ifBlank { "Not added yet" } ?: "Not added yet"} · Include Wali from start: ${if (privateContact?.includeWaliFromStart != false) "Yes" else "No"}",
+                            text = "Private Phone: ${privateContact?.phone?.ifBlank { uiState.currentUserPhone.ifBlank { "Not added yet" } } ?: "Not added yet"} · Include Wali from start: ${if (privateContact?.includeWaliFromStart != false) "Yes" else "No"}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -460,7 +570,7 @@ fun MemberProfileTabScreen(
             }
         }
 
-        // 6. Member ID & Wali Verification Center
+        // 8. Member ID & Wali Verification Center
         item {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -497,7 +607,7 @@ fun MemberProfileTabScreen(
                         FilterChip(
                             selected = requestedTier == VerificationTier.GOLD,
                             onClick = { requestedTier = VerificationTier.GOLD },
-                            label = { Text("Premium Verified") },
+                            label = { Text("Unlimited Verified") },
                         )
                     }
 
@@ -545,7 +655,7 @@ fun MemberProfileTabScreen(
             }
         }
 
-        // 7. Sign Out Button
+        // 9. Sign Out Button
         item {
             OutlinedButton(
                 onClick = onSignOut,

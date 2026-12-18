@@ -23,6 +23,7 @@ function validProfilePayload(uid, overrides = {}) {
     displayName: "Omar F.",
     initials: "OF",
     age: 29,
+    gender: "male",
     city: "Bengaluru",
     country: "India",
     profession: "Climate Data Scientist",
@@ -254,3 +255,215 @@ test("Admin RBAC: email spoofing without email_verified fails; Console /admins d
   });
   await assertSucceeds(batch.commit());
 });
+
+test("Family Details & Multi-Photo Gallery: owner updates family details & up to 3 photos; >3 photos rejected", async () => {
+  const omarDb = testEnv.authenticatedContext(OMAR_UID).firestore();
+  await assertSucceeds(omarDb.collection("profiles").doc(OMAR_UID).set(validProfilePayload(OMAR_UID)));
+
+  await assertSucceeds(
+    omarDb.collection("profiles").doc(OMAR_UID).update({
+      fatherName: "Haji Kareem F.",
+      motherName: "Zainab Begum",
+      brothersCount: 2,
+      sistersCount: 1,
+      fatherOccupation: "Business",
+      photoGallery: ["data:image/jpeg;base64,AAA", "data:image/jpeg;base64,BBB"],
+      photoPrivacy: "mutual_or_approved",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Reject more than 3 photos
+  await assertFails(
+    omarDb.collection("profiles").doc(OMAR_UID).update({
+      photoGallery: ["p1", "p2", "p3", "p4"],
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+});
+
+test("Photo Requests: requester sends, target accepts/declines, intruder denied", async () => {
+  const now = new Date(Date.now() - 2000);
+  const omarDb = testEnv.authenticatedContext(OMAR_UID).firestore();
+  const ayeshaDb = testEnv.authenticatedContext(AYESHA_UID).firestore();
+  const intruderDb = testEnv.authenticatedContext(INTRUDER_UID).firestore();
+
+  await assertSucceeds(
+    omarDb.collection("photoRequests").doc("pr_1").set({
+      requesterUid: OMAR_UID,
+      requesterName: "Omar F.",
+      targetUid: AYESHA_UID,
+      targetName: "Ayesha S.",
+      participantUids: [OMAR_UID, AYESHA_UID],
+      status: "PENDING",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  await assertSucceeds(ayeshaDb.collection("photoRequests").where("participantUids", "array-contains", AYESHA_UID).get());
+  await assertFails(intruderDb.collection("photoRequests").doc("pr_1").get());
+  await assertFails(intruderDb.collection("photoRequests").get());
+
+  // Requester cannot self-accept
+  await assertFails(
+    omarDb.collection("photoRequests").doc("pr_1").update({
+      status: "ACCEPTED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Target accepts photo request
+  await assertSucceeds(
+    ayeshaDb.collection("photoRequests").doc("pr_1").update({
+      status: "ACCEPTED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("Unlimited Leads: member logs own visit/interest/purchase; cannot list all or edit followUpStatus; Admin lists & updates follow-up", async () => {
+  const now = new Date(Date.now() - 2000);
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().collection("admins").doc(ADMIN_UID).set({ role: "admin" });
+  });
+
+  const omarDb = testEnv.authenticatedContext(OMAR_UID).firestore();
+  const intruderDb = testEnv.authenticatedContext(INTRUDER_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID).firestore();
+
+  // Omar logs visiting Unlimited Plans
+  await assertSucceeds(
+    omarDb.collection("unlimitedLeads").doc(`lead_${OMAR_UID}`).set({
+      userId: OMAR_UID,
+      profileId: OMAR_UID,
+      memberName: "Omar F.",
+      mobileNumber: "+91 98204 51109",
+      email: "omar@example.com",
+      stage: "VISITOR",
+      followUpStatus: "PENDING",
+      activityAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Omar updates own lead to INTERESTED when clicking Platinum Plan
+  await assertSucceeds(
+    omarDb.collection("unlimitedLeads").doc(`lead_${OMAR_UID}`).update({
+      stage: "INTERESTED",
+      planId: "platinum",
+      planName: "Platinum Plan",
+      planPriceInr: 1999,
+      activityAt: new Date(Date.now() - 1000),
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Omar cannot tamper with admin followUpStatus
+  await assertFails(
+    omarDb.collection("unlimitedLeads").doc(`lead_${OMAR_UID}`).update({
+      followUpStatus: "CONVERTED",
+      updatedAt: new Date(Date.now() - 800),
+    })
+  );
+
+  // Non-admin cannot list all leads or read another member's lead
+  await assertFails(intruderDb.collection("unlimitedLeads").get());
+  await assertFails(intruderDb.collection("unlimitedLeads").doc(`lead_${OMAR_UID}`).get());
+
+  // Admin can list all leads and update follow-up status
+  await assertSucceeds(adminDb.collection("unlimitedLeads").get());
+  await assertSucceeds(
+    adminDb.collection("unlimitedLeads").doc(`lead_${OMAR_UID}`).update({
+      followUpStatus: "CONTACTED",
+      followUpNotes: "Called member; interested in 6-month Platinum plan.",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+test("Server Opposite-Gender Enforcement: Groom can only query Brides; Bride can only query Grooms; unfiltered list denied", async () => {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.collection("profiles").doc(OMAR_UID).set(validProfilePayload(OMAR_UID, { gender: "male" }));
+    await db.collection("profiles").doc(AYESHA_UID).set(
+      validProfilePayload(AYESHA_UID, { displayName: "Ayesha S.", initials: "AS", gender: "female" })
+    );
+    await db.collection("profiles").doc(INTRUDER_UID).set(
+      validProfilePayload(INTRUDER_UID, { displayName: "Tariq N.", initials: "TN", gender: "male" })
+    );
+  });
+
+  const omarDb = testEnv.authenticatedContext(OMAR_UID).firestore();
+  const ayeshaDb = testEnv.authenticatedContext(AYESHA_UID).firestore();
+
+  // Groom querying Brides succeeds
+  await assertSucceeds(
+    omarDb.collection("profiles").where("active", "==", true).where("gender", "==", "female").get()
+  );
+  // Groom tampering query params to list Grooms or unfiltered profiles is denied server-side
+  await assertFails(
+    omarDb.collection("profiles").where("active", "==", true).where("gender", "==", "male").get()
+  );
+  await assertFails(
+    omarDb.collection("profiles").where("active", "==", true).get()
+  );
+  await assertFails(omarDb.collection("profiles").doc(INTRUDER_UID).get());
+
+  // Bride querying Grooms succeeds, querying Brides fails
+  await assertSucceeds(
+    ayeshaDb.collection("profiles").where("active", "==", true).where("gender", "==", "male").get()
+  );
+  await assertFails(
+    ayeshaDb.collection("profiles").where("active", "==", true).where("gender", "==", "female").get()
+  );
+});
+
+test("Blocked Profiles & Password Security Hash: owner-only enforcement and plaintext password rejection", async () => {
+  const now = new Date(Date.now() - 2000);
+  const omarDb = testEnv.authenticatedContext(OMAR_UID).firestore();
+  const intruderDb = testEnv.authenticatedContext(INTRUDER_UID).firestore();
+
+  // Owner can block another profile; cannot block self; intruder cannot read
+  await assertSucceeds(
+    omarDb.collection("users").doc(OMAR_UID).collection("blocked").doc(AYESHA_UID).set({
+      blockedUid: AYESHA_UID,
+      displayName: "Ayesha S.",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    omarDb.collection("users").doc(OMAR_UID).collection("blocked").doc(OMAR_UID).set({
+      blockedUid: OMAR_UID,
+      displayName: "Omar F.",
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    intruderDb.collection("users").doc(OMAR_UID).collection("blocked").get()
+  );
+
+  // Password hash accepts salted PBKDF2 format; rejects plaintext strings
+  await assertSucceeds(
+    omarDb.collection("users").doc(OMAR_UID).collection("private").doc("security").set({
+      userId: OMAR_UID,
+      hash: "$pbkdf2-sha256$120000$0123456789abcdef0123456789abcdef$abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+      algorithm: "PBKDF2WithHmacSHA256",
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    omarDb.collection("users").doc(OMAR_UID).collection("private").doc("security").set({
+      userId: OMAR_UID,
+      hash: "MyPlaintextPassword123!",
+      algorithm: "plaintext",
+      updatedAt: now,
+    })
+  );
+  await assertFails(
+    intruderDb.collection("users").doc(OMAR_UID).collection("private").doc("security").get()
+  );
+});
+
+

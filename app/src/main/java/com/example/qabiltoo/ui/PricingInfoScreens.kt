@@ -45,6 +45,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -81,12 +82,20 @@ fun PricingScreen(
     onBack: () -> Unit,
     onSelectPlan: (MembershipPlan) -> Unit,
     onRequireAuth: () -> Unit,
+    onTrackPlanVisit: () -> Unit = {},
+    onTrackPlanInterest: (MembershipPlan) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
     var selectedSectionIndex by rememberSaveable { mutableIntStateOf(0) }
     var pendingPlan by remember { mutableStateOf<MembershipPlan?>(null) }
     val activeSection = QabiltooContentData.MEMBERSHIP_SECTIONS[selectedSectionIndex]
+
+    LaunchedEffect(isSignedIn) {
+        if (isSignedIn) {
+            onTrackPlanVisit()
+        }
+    }
 
     pendingPlan?.let { plan ->
         AlertDialog(
@@ -107,9 +116,9 @@ fun PricingScreen(
                     )
                     Text(
                         text = if (isSignedIn) {
-                            "Confirming saves your chosen membership tier to your private Firestore profile so our team can activate your benefits and contact unlocks."
+                            "Confirming activates your chosen Unlimited Membership tier in Cloud Firestore so you can unlock direct contact details and full benefits."
                         } else {
-                            "Sign in or create your free Qabiltoo profile first to save this membership preference."
+                            "Sign in or create your free Qabiltoo profile first to activate this Unlimited Membership plan."
                         },
                         style = MaterialTheme.typography.bodySmall,
                     )
@@ -124,7 +133,7 @@ fun PricingScreen(
                     },
                     modifier = Modifier.testTag("confirm_membership_plan"),
                 ) {
-                    Text(if (isSignedIn) "Save Membership Plan" else "Sign In to Continue")
+                    Text(if (isSignedIn) "Activate Plan" else "Sign In to Continue")
                 }
             },
             dismissButton = {
@@ -335,7 +344,10 @@ fun PricingScreen(
                         }
 
                         Button(
-                            onClick = { pendingPlan = plan },
+                            onClick = {
+                                if (isSignedIn) onTrackPlanInterest(plan)
+                                pendingPlan = plan
+                            },
                             colors = if (plan.popular) {
                                 ButtonDefaults.buttonColors(
                                     containerColor = QabiltooGold,
@@ -357,6 +369,10 @@ fun PricingScreen(
                         }
                     }
                 }
+            }
+
+            item {
+                CallForGuidanceCard()
             }
 
             item {
@@ -717,11 +733,15 @@ private fun ContactSupportContent(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(text = "تواصل · We're here to help", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                 Text(
-                    text = "Questions about verification, billing, a safety concern, or a success story to share — write to us and a real person will read it.",
+                    text = "Questions about verification, billing, a safety concern, or a success story to share — call or write to us and a real person will help.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+
+        item {
+            CallForGuidanceCard()
         }
 
         item {

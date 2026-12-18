@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Diversity3
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.qabiltoo.ChatMessage
 import com.example.qabiltoo.MemberProfile
+import com.example.qabiltoo.PhotoRequestItem
+import com.example.qabiltoo.PhotoRequestStatus
 import com.example.qabiltoo.ProposalItem
 import com.example.qabiltoo.ProposalStatus
 import com.example.qabiltoo.QabiltooContentData
@@ -75,14 +78,18 @@ fun MatchesScreen(
     uiState: QabiltooUiState,
     onAcceptProposal: (String) -> Unit,
     onDeclineProposal: (String) -> Unit,
+    onRespondPhotoRequest: (requestId: String, accept: Boolean) -> Unit,
     onProfileClick: (String) -> Unit,
     onOpenChat: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selectedSegment by rememberSaveable { mutableIntStateOf(0) } // 0 = Received, 1 = Sent, 2 = Mutual Matches
+    // 0 = Received, 1 = Sent, 2 = Mutual Matches, 3 = Photo Requests
+    var selectedSegment by rememberSaveable { mutableIntStateOf(0) }
     val incoming = uiState.allProposals.filter { it.incoming && it.status != ProposalStatus.ACCEPTED }
     val sent = uiState.allProposals.filter { !it.incoming && it.status != ProposalStatus.ACCEPTED }
     val mutual = uiState.allProposals.filter { it.status == ProposalStatus.ACCEPTED }
+    val photoRequests = uiState.allPhotoRequests
+    val pendingPhotoCount = uiState.pendingIncomingPhotoRequests.size
     val displayed = when (selectedSegment) {
         0 -> incoming
         1 -> sent
@@ -97,12 +104,12 @@ fun MatchesScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Proposals & Mutual Matches",
+                    text = "Matches & Requests",
                     style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
-                    text = "Accepting an incoming proposal creates a mutual match, unlocking portraits and opening halal family-to-family chat.",
+                    text = "Manage incoming proposals, mutual matches, and photo access requests with modesty and full family control.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -114,6 +121,22 @@ fun MatchesScreen(
                             onClick = { selectedSegment = 0 },
                             label = { Text("Received (${incoming.count { it.status == ProposalStatus.PENDING }})") },
                             modifier = Modifier.testTag("matches_tab_received"),
+                        )
+                    }
+                    item {
+                        FilterChip(
+                            selected = selectedSegment == 3,
+                            onClick = { selectedSegment = 3 },
+                            label = {
+                                Text(
+                                    if (pendingPhotoCount > 0) "Photo Requests ($pendingPhotoCount)"
+                                    else "Photo Requests (${photoRequests.size})",
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Filled.PhotoCamera, contentDescription = null, modifier = Modifier.size(16.dp))
+                            },
+                            modifier = Modifier.testTag("matches_tab_photo_requests"),
                         )
                     }
                     item {
@@ -136,7 +159,37 @@ fun MatchesScreen(
             }
         }
 
-        if (displayed.isEmpty()) {
+        if (selectedSegment == 3) {
+            if (photoRequests.isEmpty()) {
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        shape = RoundedCornerShape(18.dp),
+                    ) {
+                        Text(
+                            text = "No photo requests yet. Open any member's full profile and tap 'Request Photo' to request access, and members requesting your photos will appear here to approve or decline.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(20.dp),
+                        )
+                    }
+                }
+            } else {
+                items(photoRequests, key = { it.id }) { req ->
+                    val otherId = if (req.incoming) req.requesterUid else req.targetUid
+                    val member = uiState.findDirectoryProfile(otherId)
+                    PhotoRequestCard(
+                        request = req,
+                        member = member,
+                        photoUnlocked = uiState.isPhotoUnlocked(otherId),
+                        onAccept = { onRespondPhotoRequest(req.id, true) },
+                        onDecline = { onRespondPhotoRequest(req.id, false) },
+                        onViewProfile = { onProfileClick(otherId) },
+                    )
+                }
+            }
+        } else if (displayed.isEmpty()) {
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
@@ -157,7 +210,7 @@ fun MatchesScreen(
             }
         } else {
             items(displayed, key = { it.id }) { proposal ->
-                val member = uiState.allDirectoryProfiles.firstOrNull { it.id == proposal.profileId }
+                val member = uiState.findDirectoryProfile(proposal.profileId)
                 if (member != null) {
                     ProposalCard(
                         proposal = proposal,
@@ -168,6 +221,104 @@ fun MatchesScreen(
                         onViewProfile = { onProfileClick(member.id) },
                         onOpenChat = { onOpenChat(member.id) },
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhotoRequestCard(
+    request: PhotoRequestItem,
+    member: MemberProfile?,
+    photoUnlocked: Boolean,
+    onAccept: () -> Unit,
+    onDecline: () -> Unit,
+    onViewProfile: () -> Unit,
+) {
+    val displayTitle = if (request.incoming) {
+        "${request.requesterName} requested your photos"
+    } else {
+        "Photo request sent to ${request.targetName}"
+    }
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onViewProfile)
+            .testTag("photo_request_card_${request.id}"),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(
+            width = if (request.incoming && request.status == PhotoRequestStatus.PENDING) 1.5.dp else 1.dp,
+            color = if (request.incoming && request.status == PhotoRequestStatus.PENDING) QabiltooGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+        ),
+        shape = RoundedCornerShape(18.dp),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (member != null) {
+                    PrivacyAvatarCard(profile = member, photoUnlocked = photoUnlocked, size = 54.dp)
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = displayTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "${if (request.incoming) "Received" else "Sent"} ${request.createdAt} · Status: ${request.status.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            if (request.incoming && request.status == PhotoRequestStatus.PENDING) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onDecline,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("decline_photo_${request.id}"),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Decline")
+                    }
+                    Button(
+                        onClick = onAccept,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .weight(1.2f)
+                            .height(48.dp)
+                            .testTag("accept_photo_${request.id}"),
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Accept")
+                    }
+                }
+            } else if (!request.incoming && request.status == PhotoRequestStatus.ACCEPTED) {
+                Button(
+                    onClick = onViewProfile,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                ) {
+                    Icon(Icons.Filled.LockOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("View Unlocked Photos")
                 }
             }
         }
@@ -185,6 +336,7 @@ private fun ProposalCard(
     onViewProfile: () -> Unit,
     onOpenChat: () -> Unit,
 ) {
+    val isMutual = proposal.status == ProposalStatus.ACCEPTED
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -192,8 +344,8 @@ private fun ProposalCard(
             .testTag("proposal_card_${proposal.id}"),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(
-            width = if (photoUnlocked) 1.5.dp else 1.dp,
-            color = if (photoUnlocked) QabiltooGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+            width = if (isMutual) 1.5.dp else 1.dp,
+            color = if (isMutual) QabiltooGold else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
         ),
         shape = RoundedCornerShape(20.dp),
     ) {
@@ -254,7 +406,7 @@ private fun ProposalCard(
             }
 
             when {
-                proposal.status == ProposalStatus.ACCEPTED || photoUnlocked -> {
+                isMutual -> {
                     Button(
                         onClick = onOpenChat,
                         shape = RoundedCornerShape(14.dp),

@@ -1,11 +1,12 @@
 {
-  "databaseId": "(default)",
+  "databaseId": "ai-studio-android-qabiltoo-1603e811-8a53-4109-909d-21df1be235fc",
   "entities": {
     "PublicProfile": {
       "description": "Public-safe Qabiltoo matrimonial profile card visible to authenticated members. Zero PII (no email, phone, or guardian phone).",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string" },
+        "fullName": { "type": "string" },
         "displayName": { "type": "string" },
         "initials": { "type": "string" },
         "age": { "type": "integer" },
@@ -18,9 +19,15 @@
         "country": { "type": "string" },
         "profession": { "type": "string" },
         "education": { "type": "string" },
+        "income": { "type": "string" },
+        "sect": { "type": "string" },
+        "religiousLevel": { "type": "string" },
+        "maslak": { "type": "string" },
+        "maslakOther": { "type": "string" },
         "sectAndPractice": { "type": "string" },
         "prayerHabit": { "type": "string" },
         "quranLevel": { "type": "string" },
+        "hijabBeard": { "type": "string" },
         "nikahTimeline": { "type": "string" },
         "openToRelocate": { "type": "boolean" },
         "waliRelation": { "type": "string" },
@@ -28,7 +35,24 @@
         "tier": { "type": "string", "enum": ["BLUE", "GREEN", "GOLD"] },
         "trustScore": { "type": "integer" },
         "bio": { "type": "string" },
+        "partnerPreference": { "type": "string" },
         "familySummary": { "type": "string" },
+        "fatherName": { "type": "string" },
+        "motherName": { "type": "string" },
+        "brothersCount": { "type": "integer" },
+        "sistersCount": { "type": "integer" },
+        "fatherOccupation": { "type": "string" },
+        "fatherOccupationOther": { "type": "string" },
+        "photoKey": { "type": "string" },
+        "photoGallery": { "type": "array", "items": { "type": "string" } },
+        "photoPrivacy": { "type": "string", "enum": ["mutual_or_approved", "all_verified", "private"] },
+        "membershipTier": { "type": "string" },
+        "contactVisibility": { "type": "string", "enum": ["after_accept", "private", "open"] },
+        "nationality": { "type": "string" },
+        "motherTongue": { "type": "string" },
+        "ethnicity": { "type": "string" },
+        "caste": { "type": "string" },
+        "role": { "type": "string", "enum": ["member", "admin"] },
         "active": { "type": "boolean" },
         "createdAt": { "type": "timestamp" },
         "updatedAt": { "type": "timestamp" }
@@ -46,10 +70,18 @@
       "properties": {
         "userId": { "type": "string" },
         "email": { "type": "string" },
+        "phoneCountryCode": { "type": "string" },
         "phone": { "type": "string" },
         "waliName": { "type": "string" },
+        "waliCountryCode": { "type": "string" },
         "waliPhone": { "type": "string" },
         "selectedPlan": { "type": "string" },
+        "membershipStatus": { "type": "string", "enum": ["FREE", "ACTIVE"] },
+        "membershipPriceInr": { "type": "integer" },
+        "membershipValidUntil": { "type": "string" },
+        "contactUnlocksTotal": { "type": "integer" },
+        "contactUnlocksUsed": { "type": "integer" },
+        "contactVisibility": { "type": "string", "enum": ["after_accept", "private", "open"] },
         "includeWaliFromStart": { "type": "boolean" },
         "createdAt": { "type": "timestamp" },
         "updatedAt": { "type": "timestamp" }
@@ -69,6 +101,21 @@
         "updatedAt": { "type": "timestamp" }
       },
       "required": ["senderUid", "recipientUid", "participantUids", "message", "status", "createdAt", "updatedAt"]
+    },
+    "PhotoRequest": {
+      "description": "Member-to-member photo access request allowing recipient to accept or decline photo visibility.",
+      "type": "object",
+      "properties": {
+        "requesterUid": { "type": "string" },
+        "requesterName": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "targetName": { "type": "string" },
+        "participantUids": { "type": "array", "items": { "type": "string" } },
+        "status": { "type": "string", "enum": ["PENDING", "ACCEPTED", "DECLINED"] },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["requesterUid", "requesterName", "targetUid", "targetName", "participantUids", "status", "createdAt", "updatedAt"]
     },
     "MutualMatch": {
       "description": "Confirmed mutual match unlocking portraits and guardian-aware halal chat.",
@@ -149,20 +196,71 @@
         "createdAt": { "type": "timestamp" }
       },
       "required": ["coupleNames", "title", "quote", "story", "city", "country", "marriedAt", "featured", "approved", "createdAt"]
+    },
+    "UnlimitedLead": {
+      "description": "Admin-tracked Unlimited membership activity (visitors, plan interest clicks, and purchased members) with follow-up status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "profileId": { "type": "string" },
+        "memberName": { "type": "string" },
+        "mobileNumber": { "type": "string" },
+        "email": { "type": "string" },
+        "stage": { "type": "string", "enum": ["VISITOR", "INTERESTED", "PURCHASED"] },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "planPriceInr": { "type": "integer" },
+        "membershipValidity": { "type": "string" },
+        "followUpStatus": { "type": "string", "enum": ["PENDING", "CONTACTED", "INTERESTED", "CONVERTED", "NOT_INTERESTED"] },
+        "followUpNotes": { "type": "string" },
+        "activityAt": { "type": "timestamp" },
+        "createdAt": { "type": "timestamp" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["userId", "profileId", "memberName", "stage", "followUpStatus", "activityAt", "createdAt", "updatedAt"]
+    },
+    "BlockedMember": {
+      "description": "Owner-only blocked member record excluded from Discover, Today's Picks, Featured, proposals, and photo requests.",
+      "type": "object",
+      "properties": {
+        "blockedUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "createdAt": { "type": "timestamp" }
+      },
+      "required": ["blockedUid", "displayName", "createdAt"]
+    },
+    "PrivateSecurity": {
+      "description": "Owner-only salted PBKDF2-SHA256 password hash metadata stored at /users/{uid}/private/security.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "hash": { "type": "string" },
+        "algorithm": { "type": "string" },
+        "updatedAt": { "type": "timestamp" }
+      },
+      "required": ["userId", "hash", "algorithm", "updatedAt"]
     }
   },
   "firestore": {
     "/profiles/{userId}": {
       "schema": { "$ref": "#/entities/PublicProfile" },
-      "description": "Public-safe member directory keyed by Firebase Auth UID"
+      "description": "Public-safe member directory keyed by Firebase Auth UID with opposite-gender read enforcement"
     },
     "/users/{userId}/private/{docId}": {
       "schema": { "$ref": "#/entities/PrivateContact" },
-      "description": "Owner-only PII and membership selections"
+      "description": "Owner-only PII, membership selections, and salted password hash (/security)"
+    },
+    "/users/{userId}/blocked/{blockedUid}": {
+      "schema": { "$ref": "#/entities/BlockedMember" },
+      "description": "Owner-only blocked profile registry"
     },
     "/proposals/{proposalId}": {
       "schema": { "$ref": "#/entities/Proposal" },
       "description": "Halal proposals scoped to sender and recipient"
+    },
+    "/photoRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PhotoRequest" },
+      "description": "Photo access requests scoped to requester and recipient"
     },
     "/matches/{matchId}": {
       "schema": { "$ref": "#/entities/MutualMatch" },
@@ -183,6 +281,10 @@
     "/stories/{storyId}": {
       "schema": { "$ref": "#/entities/SuccessStory" },
       "description": "Admin-published couple success stories"
+    },
+    "/unlimitedLeads/{leadId}": {
+      "schema": { "$ref": "#/entities/UnlimitedLead" },
+      "description": "Unlimited membership plan visitors, interested leads, and purchased members tracked in Admin Panel"
     },
     "/admins/{adminUid}": {
       "schema": { "type": "object" },

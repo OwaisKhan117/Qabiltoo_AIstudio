@@ -3,8 +3,11 @@ package com.example.qabiltoo.ai
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.qabiltoo.MemberProfile
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -163,8 +166,15 @@ class MatchAssistantViewModel(
         return when {
             raw.contains("403") || raw.contains("App Check", ignoreCase = true) ->
                 "AI Matchmaker could not verify App Check attestation. Please retry in a moment."
-            raw.contains("timeout", ignoreCase = true) ->
+            err is TimeoutCancellationException ||
+                err is RequestTimeoutException ||
+                raw.contains("timeout", ignoreCase = true) ||
+                raw.contains("timed out", ignoreCase = true) ->
                 "The AI Matchmaker took too long to respond. Tap Retry to try again."
+            err is QuotaExceededException ||
+                raw.contains("429") ||
+                raw.contains("quota", ignoreCase = true) ->
+                "AI Matchmaker is handling high demand right now. Please tap Retry in a moment."
             raw.contains("network", ignoreCase = true) || raw.contains("unable to resolve host", ignoreCase = true) ->
                 "No internet connection detected. Please check your connection and retry."
             raw.isNotBlank() ->

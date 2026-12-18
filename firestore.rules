@@ -43,32 +43,35 @@ service cloud.firestore {
       );
     }
 
+    function myProfileDoc() {
+      return get(/databases/$(database)/documents/profiles/$(request.auth.uid));
+    }
+
+    function hasGenderedProfile() {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
+        ('gender' in myProfileDoc().data) &&
+        myProfileDoc().data.gender in ['male', 'female'];
+    }
+
+    function requiredDiscoverGender() {
+      return myProfileDoc().data.gender == 'male' ? 'female' : 'male';
+    }
+
     // --- Entity Validation Blueprints ---
 
     function isValidPublicProfile(data) {
       return data.ownerId is string && isValidId(data.ownerId) &&
-        (!('fullName' in data) || (data.fullName is string && data.fullName.size() <= 80)) &&
         data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 60 &&
         data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 3 &&
         data.age is int && data.age >= 18 && data.age <= 90 &&
         (!('gender' in data) || data.gender in ['male', 'female']) &&
-        (!('height' in data) || (data.height is string && data.height.size() <= 30)) &&
-        (!('maritalStatus' in data) || (data.maritalStatus is string && data.maritalStatus.size() <= 40)) &&
-        (!('onBehalfOf' in data) || data.onBehalfOf in ['self', 'family']) &&
         data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
-        (!('state' in data) || (data.state is string && data.state.size() <= 60)) &&
         data.country is string && data.country.size() >= 2 && data.country.size() <= 60 &&
         data.profession is string && data.profession.size() >= 2 && data.profession.size() <= 80 &&
         data.education is string && data.education.size() >= 2 && data.education.size() <= 100 &&
-        (!('income' in data) || (data.income is string && data.income.size() <= 40)) &&
-        (!('sect' in data) || (data.sect is string && data.sect.size() <= 40)) &&
-        (!('religiousLevel' in data) || (data.religiousLevel is string && data.religiousLevel.size() <= 40)) &&
-        (!('maslak' in data) || (data.maslak is string && data.maslak.size() <= 60)) &&
-        (!('maslakOther' in data) || (data.maslakOther is string && data.maslakOther.size() <= 60)) &&
         data.sectAndPractice is string && data.sectAndPractice.size() >= 2 && data.sectAndPractice.size() <= 80 &&
         data.prayerHabit is string && data.prayerHabit.size() >= 2 && data.prayerHabit.size() <= 80 &&
-        (!('quranLevel' in data) || (data.quranLevel is string && data.quranLevel.size() <= 80)) &&
-        (!('hijabBeard' in data) || (data.hijabBeard is string && data.hijabBeard.size() <= 40)) &&
         data.nikahTimeline is string && data.nikahTimeline.size() >= 2 && data.nikahTimeline.size() <= 60 &&
         data.openToRelocate is bool &&
         data.waliRelation is string && data.waliRelation.size() >= 2 && data.waliRelation.size() <= 40 &&
@@ -76,11 +79,15 @@ service cloud.firestore {
         data.tier in ['BLUE', 'GREEN', 'GOLD'] &&
         data.trustScore is int && data.trustScore >= 0 && data.trustScore <= 100 &&
         data.bio is string && data.bio.size() <= 600 &&
-        (!('partnerPreference' in data) || (data.partnerPreference is string && data.partnerPreference.size() <= 600)) &&
         data.familySummary is string && data.familySummary.size() <= 400 &&
-        (!('photoKey' in data) || data.photoKey == null || (data.photoKey is string && data.photoKey.size() <= 40)) &&
-        (!('membershipTier' in data) || (data.membershipTier is string && data.membershipTier.size() <= 30)) &&
-        (!('contactVisibility' in data) || data.contactVisibility in ['after_accept', 'private', 'open']) &&
+        (!('brothersCount' in data) || (data.brothersCount is int && data.brothersCount >= 0 && data.brothersCount <= 20)) &&
+        (!('sistersCount' in data) || (data.sistersCount is int && data.sistersCount >= 0 && data.sistersCount <= 20)) &&
+        (!('photoGallery' in data) || (data.photoGallery is list && data.photoGallery.size() <= 3)) &&
+        (!('photoPrivacy' in data) || data.photoPrivacy in ['mutual_or_approved', 'all_verified', 'private']) &&
+        (!('nationality' in data) || (data.nationality is string && data.nationality.size() <= 80)) &&
+        (!('motherTongue' in data) || (data.motherTongue is string && data.motherTongue.size() <= 80)) &&
+        (!('ethnicity' in data) || (data.ethnicity is string && data.ethnicity.size() <= 80)) &&
+        (!('caste' in data) || (data.caste is string && data.caste.size() <= 80)) &&
         (!('role' in data) || data.role in ['member', 'admin']) &&
         data.active is bool &&
         isValidTimestamp(data.createdAt) &&
@@ -90,10 +97,11 @@ service cloud.firestore {
     function isValidPrivateContact(data) {
       return data.userId is string && isValidId(data.userId) &&
         data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
-        (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 30)) &&
+        (!('phone' in data) || data.phone == null || (data.phone is string && data.phone.size() <= 35)) &&
         (!('waliName' in data) || data.waliName == null || (data.waliName is string && data.waliName.size() <= 80)) &&
-        (!('waliPhone' in data) || data.waliPhone == null || (data.waliPhone is string && data.waliPhone.size() <= 30)) &&
+        (!('waliPhone' in data) || data.waliPhone == null || (data.waliPhone is string && data.waliPhone.size() <= 35)) &&
         (!('selectedPlan' in data) || data.selectedPlan == null || (data.selectedPlan is string && data.selectedPlan.size() <= 60)) &&
+        (!('membershipStatus' in data) || data.membershipStatus in ['FREE', 'ACTIVE']) &&
         (!('contactVisibility' in data) || data.contactVisibility in ['after_accept', 'private', 'open']) &&
         data.includeWaliFromStart is bool &&
         isValidTimestamp(data.createdAt) &&
@@ -108,6 +116,20 @@ service cloud.firestore {
         data.participantUids[0] == data.senderUid &&
         data.participantUids[1] == data.recipientUid &&
         data.message is string && data.message.size() >= 5 && data.message.size() <= 600 &&
+        data.status in ['PENDING', 'ACCEPTED', 'DECLINED'] &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPhotoRequest(data) {
+      return data.requesterUid is string && isValidId(data.requesterUid) &&
+        data.requesterName is string && data.requesterName.size() >= 1 && data.requesterName.size() <= 60 &&
+        data.targetUid is string && isValidId(data.targetUid) &&
+        data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 60 &&
+        data.requesterUid != data.targetUid &&
+        data.participantUids is list && data.participantUids.size() == 2 &&
+        data.participantUids[0] == data.requesterUid &&
+        data.participantUids[1] == data.targetUid &&
         data.status in ['PENDING', 'ACCEPTED', 'DECLINED'] &&
         isValidTimestamp(data.createdAt) &&
         isValidTimestamp(data.updatedAt);
@@ -174,33 +196,40 @@ service cloud.firestore {
         isValidTimestamp(data.createdAt);
     }
 
-    // --- 1. Public-Safe Directory Profiles (Zero PII) ---
+    function isValidUnlimitedLead(data) {
+      return data.userId is string && isValidId(data.userId) &&
+        data.profileId is string && isValidId(data.profileId) &&
+        data.memberName is string && data.memberName.size() >= 1 && data.memberName.size() <= 80 &&
+        (!('mobileNumber' in data) || data.mobileNumber == null || (data.mobileNumber is string && data.mobileNumber.size() <= 35)) &&
+        (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 160)) &&
+        data.stage in ['VISITOR', 'INTERESTED', 'PURCHASED'] &&
+        (!('planName' in data) || data.planName == null || (data.planName is string && data.planName.size() <= 60)) &&
+        (!('planPriceInr' in data) || data.planPriceInr == null || (data.planPriceInr is int && data.planPriceInr >= 0 && data.planPriceInr <= 500000)) &&
+        data.followUpStatus in ['PENDING', 'CONTACTED', 'INTERESTED', 'CONVERTED', 'NOT_INTERESTED'] &&
+        (!('followUpNotes' in data) || data.followUpNotes == null || (data.followUpNotes is string && data.followUpNotes.size() <= 400)) &&
+        isValidTimestamp(data.activityAt) &&
+        isValidTimestamp(data.createdAt) &&
+        isValidTimestamp(data.updatedAt);
+    }
+
+    // --- 1. Public-Safe Directory Profiles (Zero PII, Opposite-Gender Server Enforcement) ---
     match /profiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && (
-        isOwner(userId) || existing().active == true || isAdmin()
+        isOwner(userId) || isAdmin() || (
+          existing().active == true &&
+          (!hasGenderedProfile() || existing().gender == requiredDiscoverGender())
+        )
       );
       allow list: if isSignedIn() && (
-        existing().active == true || existing().ownerId == request.auth.uid || isAdmin()
+        isAdmin() ||
+        existing().ownerId == request.auth.uid ||
+        (
+          existing().active == true &&
+          (!hasGenderedProfile() || existing().gender == requiredDiscoverGender())
+        )
       );
 
       allow create: if isSignedIn() && isValidId(userId) &&
-        isValidPublicProfile(incoming()) &&
-        incoming().keys().hasAll([
-          'ownerId', 'displayName', 'initials', 'age', 'city', 'country',
-          'profession', 'education', 'sectAndPractice', 'prayerHabit',
-          'nikahTimeline', 'openToRelocate', 'waliRelation', 'waliActive',
-          'tier', 'trustScore', 'bio', 'familySummary', 'active', 'createdAt', 'updatedAt'
-        ]) &&
-        incoming().keys().hasOnly([
-          'ownerId', 'fullName', 'displayName', 'initials', 'age', 'gender', 'height',
-          'maritalStatus', 'onBehalfOf', 'city', 'state', 'country',
-          'profession', 'education', 'income', 'sect', 'religiousLevel',
-          'maslak', 'maslakOther', 'sectAndPractice', 'prayerHabit', 'quranLevel',
-          'hijabBeard', 'nikahTimeline', 'openToRelocate', 'waliRelation', 'waliActive',
-          'tier', 'trustScore', 'bio', 'partnerPreference', 'familySummary',
-          'photoKey', 'membershipTier', 'contactVisibility', 'role',
-          'active', 'createdAt', 'updatedAt'
-        ]) &&
         (
           (
             isOwner(userId) &&
@@ -210,62 +239,113 @@ service cloud.firestore {
             incoming().waliActive == false &&
             (!('role' in incoming()) || incoming().role == 'member')
           ) || isAdmin()
-        );
+        ) &&
+        isValidPublicProfile(incoming());
 
       allow update: if isSignedIn() && isValidId(userId) &&
-        isValidPublicProfile(incoming()) &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         (
-          // Action 1: Owner edits personal/family details (cannot self-upgrade tier, trustScore, or role)
+          // Action 1: Owner edits personal/family/photo details (cannot alter tier, trustScore, waliActive, or role)
           (
             isOwner(userId) &&
-            incoming().diff(existing()).affectedKeys().hasOnly([
-              'fullName', 'displayName', 'initials', 'age', 'gender', 'height',
-              'maritalStatus', 'onBehalfOf', 'city', 'state', 'country',
-              'profession', 'education', 'income', 'sect', 'religiousLevel',
-              'maslak', 'maslakOther', 'sectAndPractice', 'prayerHabit', 'quranLevel',
-              'hijabBeard', 'nikahTimeline', 'openToRelocate', 'waliRelation',
-              'bio', 'partnerPreference', 'familySummary', 'contactVisibility', 'active', 'updatedAt'
+            !incoming().diff(existing()).affectedKeys().hasAny([
+              'ownerId', 'tier', 'trustScore', 'waliActive', 'role', 'createdAt'
             ])
           ) ||
           // Action 2: Admin updates verification tier, trustScore, or waliActive
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'tier', 'trustScore', 'waliActive', 'active', 'updatedAt'
+              'tier', 'trustScore', 'waliActive', 'membershipTier', 'active', 'updatedAt'
             ])
           )
-        );
+        ) &&
+        isValidPublicProfile(incoming());
 
       allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
     }
 
-    // --- 2. Strict PII Isolation Subcollection ---
+    // --- 2. Strict PII Isolation & Password Hash Security Subcollections ---
     match /users/{userId}/private/{docId} {
-      allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(docId) && (
+        docId == 'security' ? isOwner(userId) : (isOwner(userId) || isAdmin())
+      );
       allow list: if isSignedIn() && (isOwner(userId) || isAdmin());
 
       allow create: if isSignedIn() && isValidId(userId) && isValidId(docId) &&
         isOwner(userId) &&
         incoming().userId == request.auth.uid &&
-        incoming().keys().hasAll(['userId', 'email', 'includeWaliFromStart', 'createdAt', 'updatedAt']) &&
-        incoming().keys().hasOnly([
-          'userId', 'email', 'phone', 'waliName', 'waliPhone',
-          'selectedPlan', 'contactVisibility', 'includeWaliFromStart', 'createdAt', 'updatedAt'
-        ]) &&
-        isValidPrivateContact(incoming());
+        (
+          (
+            docId == 'security' &&
+            incoming().keys().hasAll(['userId', 'hash', 'algorithm', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'hash', 'algorithm', 'updatedAt']) &&
+            incoming().hash is string && incoming().hash.size() >= 20 && incoming().hash.size() <= 300 &&
+            (incoming().hash.matches('^\\$pbkdf2-sha256\\$.*') || incoming().hash.matches('^\\$2[aby]?\\$.*')) &&
+            incoming().algorithm is string && incoming().algorithm.size() >= 3 && incoming().algorithm.size() <= 40 &&
+            isValidTimestamp(incoming().updatedAt)
+          ) ||
+          (
+            docId != 'security' &&
+            incoming().keys().hasAll(['userId', 'email', 'includeWaliFromStart', 'createdAt', 'updatedAt']) &&
+            incoming().keys().hasOnly([
+              'userId', 'email', 'phoneCountryCode', 'phone',
+              'waliName', 'waliCountryCode', 'waliPhone',
+              'selectedPlan', 'membershipStatus', 'membershipPriceInr', 'membershipValidUntil',
+              'contactUnlocksTotal', 'contactUnlocksUsed',
+              'contactVisibility', 'includeWaliFromStart', 'createdAt', 'updatedAt'
+            ]) &&
+            isValidPrivateContact(incoming())
+          )
+        );
 
       allow update: if isSignedIn() && isValidId(userId) && isValidId(docId) &&
-        isValidPrivateContact(incoming()) &&
         incoming().userId == existing().userId &&
-        incoming().createdAt == existing().createdAt &&
-        (isOwner(userId) || isAdmin()) &&
-        incoming().diff(existing()).affectedKeys().hasOnly([
-          'email', 'phone', 'waliName', 'waliPhone', 'selectedPlan', 'contactVisibility', 'includeWaliFromStart', 'updatedAt'
-        ]);
+        (
+          (
+            docId == 'security' &&
+            isOwner(userId) &&
+            incoming().keys().hasAll(['userId', 'hash', 'algorithm', 'updatedAt']) &&
+            incoming().keys().hasOnly(['userId', 'hash', 'algorithm', 'updatedAt']) &&
+            incoming().hash is string && incoming().hash.size() >= 20 && incoming().hash.size() <= 300 &&
+            (incoming().hash.matches('^\\$pbkdf2-sha256\\$.*') || incoming().hash.matches('^\\$2[aby]?\\$.*')) &&
+            incoming().algorithm is string && incoming().algorithm.size() >= 3 && incoming().algorithm.size() <= 40 &&
+            isValidTimestamp(incoming().updatedAt)
+          ) ||
+          (
+            docId != 'security' &&
+            isValidPrivateContact(incoming()) &&
+            incoming().createdAt == existing().createdAt &&
+            (isOwner(userId) || isAdmin()) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'email', 'phoneCountryCode', 'phone',
+              'waliName', 'waliCountryCode', 'waliPhone',
+              'selectedPlan', 'membershipStatus', 'membershipPriceInr', 'membershipValidUntil',
+              'contactUnlocksTotal', 'contactUnlocksUsed',
+              'contactVisibility', 'includeWaliFromStart', 'updatedAt'
+            ])
+          )
+        );
 
-      allow delete: if isSignedIn() && isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(docId) && (
+        docId == 'security' ? isOwner(userId) : (isOwner(userId) || isAdmin())
+      );
+    }
+
+    match /users/{userId}/blocked/{blockedUid} {
+      allow get, list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidId(blockedUid) &&
+        blockedUid != userId &&
+        incoming().keys().hasAll(['blockedUid', 'displayName', 'createdAt']) &&
+        incoming().keys().hasOnly(['blockedUid', 'displayName', 'createdAt']) &&
+        incoming().blockedUid == blockedUid &&
+        incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 60 &&
+        isValidTimestamp(incoming().createdAt);
+      allow delete: if isOwner(userId) && isValidId(userId) && isValidId(blockedUid);
+      allow update: if false;
     }
 
     // --- 3. Halal Proposals (Scoped to Participants) ---
@@ -294,14 +374,12 @@ service cloud.firestore {
         incoming().createdAt == existing().createdAt &&
         (
           isAdmin() ||
-          // Action 1: Recipient accepts or declines a PENDING proposal (terminal once changed)
           (
             request.auth.uid == existing().recipientUid &&
             existing().status == 'PENDING' &&
             incoming().status in ['ACCEPTED', 'DECLINED'] &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           ) ||
-          // Action 2: Sender withdraws a PENDING proposal
           (
             request.auth.uid == existing().senderUid &&
             existing().status == 'PENDING' &&
@@ -467,6 +545,101 @@ service cloud.firestore {
     match /admins/{adminUid} {
       allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
       allow list, create, update, delete: if false;
+    }
+
+    // --- 10. Photo Access Requests (Scoped to Requester & Target) ---
+    match /photoRequests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        request.auth.uid in existing().participantUids || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        request.auth.uid in existing().participantUids || isAdmin()
+      );
+
+      allow create: if isSignedIn() && isValidId(requestId) &&
+        isValidPhotoRequest(incoming()) &&
+        incoming().keys().hasAll([
+          'requesterUid', 'requesterName', 'targetUid', 'targetName',
+          'participantUids', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'requesterUid', 'requesterName', 'targetUid', 'targetName',
+          'participantUids', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().requesterUid == request.auth.uid &&
+        incoming().status == 'PENDING';
+
+      allow update: if isSignedIn() && isValidId(requestId) &&
+        isValidPhotoRequest(incoming()) &&
+        incoming().requesterUid == existing().requesterUid &&
+        incoming().targetUid == existing().targetUid &&
+        incoming().participantUids == existing().participantUids &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          isAdmin() ||
+          (
+            request.auth.uid == existing().targetUid &&
+            existing().status == 'PENDING' &&
+            incoming().status in ['ACCEPTED', 'DECLINED'] &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // --- 11. Unlimited Membership Lead Tracking (Admin-Only Listing & Follow-Up) ---
+    match /unlimitedLeads/{leadId} {
+      allow get: if isSignedIn() && isValidId(leadId) && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().userId == request.auth.uid || isAdmin()
+      );
+
+      allow create: if isSignedIn() && isValidId(leadId) &&
+        isValidUnlimitedLead(incoming()) &&
+        incoming().keys().hasAll([
+          'userId', 'profileId', 'memberName', 'stage',
+          'followUpStatus', 'activityAt', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'profileId', 'memberName', 'mobileNumber', 'email',
+          'stage', 'planId', 'planName', 'planPriceInr', 'membershipValidity',
+          'followUpStatus', 'followUpNotes', 'activityAt', 'createdAt', 'updatedAt'
+        ]) &&
+        (
+          (
+            incoming().userId == request.auth.uid &&
+            incoming().followUpStatus == 'PENDING' &&
+            (!('followUpNotes' in incoming()) || incoming().followUpNotes == null || incoming().followUpNotes == '')
+          ) || isAdmin()
+        );
+
+      allow update: if isSignedIn() && isValidId(leadId) &&
+        isValidUnlimitedLead(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          // Member can record own progression (VISITOR -> INTERESTED -> PURCHASED) without altering admin follow-up
+          (
+            existing().userId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'profileId', 'memberName', 'mobileNumber', 'email',
+              'stage', 'planId', 'planName', 'planPriceInr', 'membershipValidity',
+              'activityAt', 'updatedAt'
+            ])
+          ) ||
+          // Admin manages follow-up status & notes
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'followUpStatus', 'followUpNotes', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isAdmin() && isValidId(leadId);
     }
   }
 }

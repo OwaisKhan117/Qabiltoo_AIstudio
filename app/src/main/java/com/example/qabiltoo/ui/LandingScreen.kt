@@ -1,5 +1,6 @@
 package com.example.qabiltoo.ui
 
+import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +61,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -117,19 +120,12 @@ fun LandingScreen(
     var newsletterEmail by rememberSaveable { mutableStateOf("") }
     var newsletterSubscribed by rememberSaveable { mutableStateOf(false) }
 
-    // Rotate live activity ticker every 4s (mirrors activity-ticker.tsx)
+    // Rotate live activity ticker inside an isolated composable so only the ticker pill recomposes every 4s
     val tickerItems = remember(uiState.profiles.size) {
         val liveJoins = uiState.profiles.take(3).map {
             "${it.displayName} from ${it.city} is active on Qabiltoo"
         }
         (liveJoins + QabiltooContentData.ACTIVITY_TICKER_TEMPLATES).take(12)
-    }
-    var tickerIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(tickerItems.size) {
-        while (true) {
-            delay(4000L)
-            tickerIndex = (tickerIndex + 1) % tickerItems.size
-        }
     }
 
     LazyColumn(
@@ -141,7 +137,7 @@ fun LandingScreen(
         item {
             HeroBannerCard(
                 isSignedIn = isSignedIn,
-                tickerText = tickerItems[tickerIndex % tickerItems.size],
+                tickerItems = tickerItems,
                 onPrimaryAction = {
                     if (isSignedIn) onEditProfileClick() else onOpenAuth(true)
                 },
@@ -164,24 +160,35 @@ fun LandingScreen(
                     ExplorePage.CONTACT to "Contact",
                 )
                 items(quickLinks) { (page, label) ->
-                    Surface(
-                        color = MaterialTheme.colorScheme.surface,
-                        shape = RoundedCornerShape(999.dp),
-                        border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
+                    Box(
                         modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(999.dp))
                             .clickable { onOpenExplorePage(page) }
                             .testTag("explore_pill_${page.name.lowercase()}"),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                        )
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.45f)),
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                            )
+                        }
                     }
                 }
             }
+        }
+
+        // Interactive 3D Nikah Rings Showcase
+        item {
+            Home3DShowcaseCard(onExploreClick = onExploreClick)
         }
 
         // AI Matchmaker Quick Launch Card
@@ -239,6 +246,11 @@ fun LandingScreen(
                     )
                 }
             }
+        }
+
+        // Call for Guidance — Direct Customer Support
+        item {
+            CallForGuidanceCard()
         }
 
         // Signed-in Sync Error & Account Card
@@ -731,7 +743,7 @@ fun LandingScreen(
 @Composable
 private fun HeroBannerCard(
     isSignedIn: Boolean,
-    tickerText: String,
+    tickerItems: List<String>,
     onPrimaryAction: () -> Unit,
     onSecondaryAction: () -> Unit,
     onSignInClick: () -> Unit,
@@ -743,8 +755,8 @@ private fun HeroBannerCard(
             .clip(RoundedCornerShape(26.dp))
             .background(QabiltooEmeraldDeep),
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_hero_nikah_1797078056871),
+        AsyncDrawableImage(
+            drawableRes = R.drawable.img_hero_nikah_1797078056871,
             contentDescription = stringResource(R.string.cd_hero_art),
             contentScale = ContentScale.Crop,
             modifier = Modifier.matchParentSize(),
@@ -789,6 +801,7 @@ private fun HeroBannerCard(
                         shape = RoundedCornerShape(999.dp),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.25f)),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clickable(onClick = onSignOut)
                             .testTag("home_sign_out_button"),
                     ) {
@@ -818,6 +831,7 @@ private fun HeroBannerCard(
                         shape = RoundedCornerShape(999.dp),
                         border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.6f)),
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clickable(onClick = onSignInClick)
                             .testTag("home_sign_in_button"),
                     ) {
@@ -908,34 +922,50 @@ private fun HeroBannerCard(
                 color = Color.White.copy(alpha = 0.82f),
             )
 
-            // Rotating Live Activity Ticker Pill
-            Surface(
-                color = Color.Black.copy(alpha = 0.30f),
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PersonAdd,
-                        contentDescription = null,
-                        tint = QabiltooGold,
-                        modifier = Modifier.size(15.dp),
-                    )
-                    AnimatedContent(targetState = tickerText, label = "activity_ticker") { line ->
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+            LiveActivityTickerPill(tickerItems = tickerItems)
+        }
+    }
+}
+
+@Composable
+private fun LiveActivityTickerPill(
+    tickerItems: List<String>,
+) {
+    var tickerIndex by remember { mutableIntStateOf(0) }
+    val isRobolectric = remember { Build.FINGERPRINT.equals("robolectric", ignoreCase = true) }
+    LaunchedEffect(tickerItems.size, isRobolectric) {
+        if (tickerItems.size <= 1 || isRobolectric) return@LaunchedEffect
+        while (true) {
+            delay(4000L)
+            tickerIndex = (tickerIndex + 1) % tickerItems.size
+        }
+    }
+    val tickerText = tickerItems.getOrNull(tickerIndex % tickerItems.size.coerceAtLeast(1)).orEmpty()
+    Surface(
+        color = Color.Black.copy(alpha = 0.30f),
+        shape = RoundedCornerShape(999.dp),
+        border = BorderStroke(1.dp, QabiltooGold.copy(alpha = 0.35f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.PersonAdd,
+                contentDescription = null,
+                tint = QabiltooGold,
+                modifier = Modifier.size(15.dp),
+            )
+            AnimatedContent(targetState = tickerText, label = "activity_ticker") { line ->
+                Text(
+                    text = line,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -1256,14 +1286,20 @@ private fun QabiltooFooter(
                     ExplorePage.ABOUT to "About",
                     ExplorePage.CONTACT to "Contact",
                 ).forEach { (page, label) ->
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = QabiltooGold,
+                    Box(
                         modifier = Modifier
-                            .clickable { onOpenExplorePage(page) }
-                            .padding(horizontal = 2.dp, vertical = 6.dp),
-                    )
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { onOpenExplorePage(page) },
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = QabiltooGold,
+                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        )
+                    }
                 }
             }
 

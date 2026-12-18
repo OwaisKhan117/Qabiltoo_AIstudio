@@ -16,11 +16,13 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -94,7 +96,7 @@ fun attemptAutoSignIn(
 }
 
 /**
- * Explicit interactive "Sign in with Google" flow triggered by user button tap.
+ * Explicit interactive "Continue with Google" flow triggered by user button tap.
  * Uses GetSignInWithGoogleOption with the auto-generated R.string.default_web_client_id.
  */
 fun onGoogleSignInClicked(
@@ -151,24 +153,87 @@ fun onGoogleSignInClicked(
     }
 }
 
-private suspend fun signInWithGoogleCredential(credential: androidx.credentials.Credential): FirebaseUser? {
-    if (credential is CustomCredential &&
-        credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-    ) {
-        val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
-        val firebaseCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
-        val authResult = Firebase.auth.signInWithCredential(firebaseCredential).await()
-        return authResult.user
+/**
+ * Links a Google account to an already signed-in Firebase user (e.g. a user who signed in with Mobile OTP)
+ * so both sign-in methods access the same account and Firestore profile.
+ */
+fun linkGoogleAccountToCurrentUser(
+    context: Context,
+    credentialManager: CredentialManager,
+    onLinkSuccess: (FirebaseUser) -> Unit,
+    onLinkError: (String) -> Unit,
+    scope: CoroutineScope,
+    onLinkCancelled: () -> Unit = {},
+) {
+    val currentUser = Firebase.auth.currentUser
+    if (currentUser == null) {
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = onLinkSuccess,
+            onAuthError = onLinkError,
+            scope = scope,
+            onAuthCancelled = onLinkCancelled,
+        )
+        return
     }
-    return null
+    val activity = context.findActivity()
+    if (activity == null) {
+        onLinkError("Unable to open Google account linking from this screen.")
+        return
+    }
+    scope.launch {
+        try {
+            val serverClientId = context.getString(R.string.default_web_client_id)
+            require(serverClientId.isNotBlank()) { "Google Sign-In client configuration is missing." }
+            val request = GetCredentialRequest.Builder()
+                .addCredentialOption(GetSignInWithGoogleOption.Builder(serverClientId).build())
+                .build()
+            val response = credentialManager.getCredential(request = request, context = activity)
+            val credential = response.credential
+            if (credential is CustomCredential &&
+                credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+            ) {
+                val googleCred = GoogleIdTokenCredential.createFrom(credential.data)
+                val firebaseCredential = GoogleAuthProvider.getCredential(googleCred.idToken, null)
+                val linkedUser = withContext(Dispatchers.IO) {
+                    currentUser.linkWithCredential(firebaseCredential).await().user ?: currentUser
+                }
+                onLinkSuccess(linkedUser)
+            } else {
+                onLinkError("Could not read Google account token.")
+            }
+        } catch (e: GetCredentialCancellationException) {
+            onLinkCancelled()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseAuthUserCollisionException) {
+            onLinkError("This Gmail account is already linked to another Qabiltoo profile. Sign out and use Continue with Google to access that account.")
+        } catch (e: Exception) {
+            onLinkError(e.localizedMessage ?: "Failed to link Gmail account.")
+        }
+    }
 }
+
+private suspend fun signInWithGoogleCredential(credential: androidx.credentials.Credential): FirebaseUser? =
+    withContext(Dispatchers.IO) {
+        if (credential is CustomCredential &&
+            credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) {
+            val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
+            val firebaseCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
+            val authResult = Firebase.auth.signInWithCredential(firebaseCredential).await()
+            return@withContext authResult.user
+        }
+        null
+    }
 
 /**
  * Signs out of FirebaseAuth and clears cached Credential Manager state so the next
  * sign-in shows the account picker instead of silently re-selecting the previous account.
  */
 suspend fun clearCredentialsAndSignOut(credentialManager: CredentialManager) {
-    withContext(NonCancellable) {
+    withContext(NonCancellable + Dispatchers.IO) {
         Firebase.auth.signOut()
         try {
             credentialManager.clearCredentialState(ClearCredentialStateRequest())
