@@ -47,6 +47,7 @@ data class ProfileDoc(
     val height: String = "5 ft 6 in",
     val maritalStatus: String = "Never Married",
     val onBehalfOf: String = "self",
+    val createdBy: String = "",
     val nationality: String = "Indian",
     val motherTongue: String = "Urdu",
     val ethnicity: String = "North Indian / South Asian",
@@ -97,6 +98,11 @@ data class ProfileDoc(
         val computedSect = sect.ifBlank { sectAndPractice.substringBefore("•").trim().ifBlank { "Sunni" } }
         val computedRel = religiousLevel.ifBlank { sectAndPractice.substringAfter("•", "Practicing").trim() }
         val seedMatch = com.example.qabiltoo.QabiltooSeedMembers.ALL_21_MEMBERS.firstOrNull { it.id == uid }
+        val resolvedCreatedBy = com.example.qabiltoo.ProfileCreatedBy.fromRaw(
+            rawCreatedBy = createdBy,
+            onBehalfOf = onBehalfOf,
+            waliRelation = waliRelation,
+        )
         return MemberProfile(
             id = uid,
             fullName = fullName.ifBlank { seedMatch?.fullName ?: displayName.ifBlank { "Member" } },
@@ -106,7 +112,8 @@ data class ProfileDoc(
             gender = if (gender == "male") "male" else "female",
             height = height.ifBlank { "5 ft 6 in" },
             maritalStatus = maritalStatus.ifBlank { "Never Married" },
-            onBehalfOf = if (onBehalfOf == "family") "family" else "self",
+            onBehalfOf = resolvedCreatedBy.onBehalfOfValue,
+            createdBy = resolvedCreatedBy,
             city = city.ifBlank { "India" },
             state = state,
             country = country.ifBlank { "India" },
@@ -118,7 +125,7 @@ data class ProfileDoc(
             maslak = maslak,
             maslakOther = maslakOther,
             sectAndPractice = sectAndPractice.ifBlank { "$computedSect • $computedRel" },
-            prayerHabit = prayerHabit.ifBlank { "5 times daily" },
+            prayerHabit = com.example.qabiltoo.ProfileCreatedBy.normalizeNamazHabit(prayerHabit.ifBlank { "5 times daily" }),
             quranLevel = quranLevel.ifBlank { "Reads regularly" },
             hijabBeard = hijabBeard,
             nikahTimeline = nikahTimeline.ifBlank { "Within 6–12 months" },

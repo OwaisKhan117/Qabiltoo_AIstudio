@@ -169,7 +169,13 @@ fun MemberProfileTabScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 myProfile?.let {
-                                    VerificationBadgeChip(tier = it.tier)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        VerificationBadgeChip(tier = it.tier)
+                                        ProfileManagementBadge(createdBy = it.createdBy, darkSurface = true)
+                                    }
                                 }
                             }
                         }
@@ -459,7 +465,7 @@ fun MemberProfileTabScreen(
                             color = MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            text = "${myProfile.sectAndPractice} · ${myProfile.prayerHabit} · Quran: ${myProfile.quranLevel}",
+                            text = "${myProfile.sectAndPractice} · Namaz Commitment: ${myProfile.prayerHabit} · Quran: ${myProfile.quranLevel}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -544,9 +550,18 @@ fun MemberProfileTabScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Text(text = "Private Family & Wali Settings", style = MaterialTheme.typography.titleMedium)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(Icons.Filled.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                                Text(text = "Private Family & Wali Settings", style = MaterialTheme.typography.titleMedium)
+                            }
+                            ProfileManagementBadge(createdBy = myProfile.createdBy)
                         }
                         Text(
                             text = "Stored privately — never exposed on public directory cards.",
@@ -607,7 +622,7 @@ fun MemberProfileTabScreen(
                         FilterChip(
                             selected = requestedTier == VerificationTier.GOLD,
                             onClick = { requestedTier = VerificationTier.GOLD },
-                            label = { Text("Unlimited Verified") },
+                            label = { Text("Elite Verified") },
                         )
                     }
 

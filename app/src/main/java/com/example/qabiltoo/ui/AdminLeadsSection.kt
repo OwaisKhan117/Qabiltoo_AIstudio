@@ -196,7 +196,7 @@ val DEMO_ADMIN_LEADS: List<UnlimitedLeadItem> = listOf(
         planPriceInr = 6999,
         membershipValidity = "Until Nikah (Lifetime)",
         followUpStatus = LeadFollowUpStatus.CONVERTED,
-        followUpNotes = "London NRI member — Gold Verified & Unlimited active.",
+        followUpNotes = "London NRI member — Elite Verified & Unlimited active.",
         activityAt = "08 Dec 2026, 07:50 PM",
         isDemoRecord = true,
     ),

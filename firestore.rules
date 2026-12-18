@@ -66,6 +66,8 @@ service cloud.firestore {
         data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 3 &&
         data.age is int && data.age >= 18 && data.age <= 90 &&
         (!('gender' in data) || data.gender in ['male', 'female']) &&
+        (!('onBehalfOf' in data) || data.onBehalfOf in ['self', 'family']) &&
+        (!('createdBy' in data) || data.createdBy in ['SELF', 'PARENT', 'GUARDIAN', 'RELATIVE']) &&
         data.city is string && data.city.size() >= 2 && data.city.size() <= 60 &&
         data.country is string && data.country.size() >= 2 && data.country.size() <= 60 &&
         data.profession is string && data.profession.size() >= 2 && data.profession.size() <= 80 &&
@@ -253,11 +255,11 @@ service cloud.firestore {
               'ownerId', 'tier', 'trustScore', 'waliActive', 'role', 'createdAt'
             ])
           ) ||
-          // Action 2: Admin updates verification tier, trustScore, or waliActive
+          // Action 2: Admin updates verification tier, trustScore, waliActive, or legacy migration fields
           (
             isAdmin() &&
             incoming().diff(existing()).affectedKeys().hasOnly([
-              'tier', 'trustScore', 'waliActive', 'membershipTier', 'active', 'updatedAt'
+              'tier', 'trustScore', 'waliActive', 'membershipTier', 'prayerHabit', 'createdBy', 'active', 'updatedAt'
             ])
           )
         ) &&

@@ -101,6 +101,21 @@ test("Profiles: owner creates BLUE profile, updates personal bio, but cannot sel
       updatedAt: new Date(Date.now() - 500),
     })
   );
+
+  // Allow valid createdBy enum values and reject invalid values
+  await assertSucceeds(
+    omarDb.collection("profiles").doc(OMAR_UID).update({
+      createdBy: "PARENT",
+      onBehalfOf: "family",
+      updatedAt: new Date(Date.now() - 400),
+    })
+  );
+  await assertFails(
+    omarDb.collection("profiles").doc(OMAR_UID).update({
+      createdBy: "INVALID_ROLE",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
 });
 
 test("PII Split Collection: owner reads/writes private contact; other members are denied", async () => {

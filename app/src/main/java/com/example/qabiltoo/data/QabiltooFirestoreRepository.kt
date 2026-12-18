@@ -243,6 +243,7 @@ class QabiltooFirestoreRepository(
         height: String = "5 ft 6 in",
         maritalStatus: String = "Never Married",
         onBehalfOf: String = "self",
+        createdBy: String = com.example.qabiltoo.ProfileCreatedBy.fromRaw(null, onBehalfOf, waliRelation).name,
         city: String,
         state: String = "",
         country: String = "India",
@@ -307,6 +308,11 @@ class QabiltooFirestoreRepository(
         val safePhotoPrivacy = photoPrivacy.takeIf { it in listOf("mutual_or_approved", "all_verified", "private") }
             ?: "mutual_or_approved"
 
+        val resolvedCreatedBy = com.example.qabiltoo.ProfileCreatedBy.fromRaw(createdBy, onBehalfOf, cleanWaliRel)
+        val safePrayerHabit = com.example.qabiltoo.ProfileCreatedBy.normalizeNamazHabit(
+            prayerHabit.trim().take(80).let { if (it.length < 2) "5 times daily" else it },
+        )
+
         val profileData = mapOf(
             "ownerId" to uid,
             "fullName" to cleanFull,
@@ -316,7 +322,8 @@ class QabiltooFirestoreRepository(
             "gender" to safeGender,
             "height" to height.trim().take(30).ifBlank { "5 ft 6 in" },
             "maritalStatus" to maritalStatus.trim().take(40).ifBlank { "Never Married" },
-            "onBehalfOf" to if (onBehalfOf == "family") "family" else "self",
+            "onBehalfOf" to resolvedCreatedBy.onBehalfOfValue,
+            "createdBy" to resolvedCreatedBy.name,
             "city" to cleanCity,
             "state" to state.trim().take(60),
             "country" to cleanCountry,
@@ -328,7 +335,7 @@ class QabiltooFirestoreRepository(
             "maslak" to maslak.trim().take(60),
             "maslakOther" to maslakOther.trim().take(60),
             "sectAndPractice" to sectAndPractice.trim().take(80).let { if (it.length < 2) "$safeSect • $safeRel" else it },
-            "prayerHabit" to prayerHabit.trim().take(80).let { if (it.length < 2) "5 times daily" else it },
+            "prayerHabit" to safePrayerHabit,
             "quranLevel" to quranLevel.trim().take(80).ifBlank { "Reads regularly" },
             "hijabBeard" to if (safeGender == "female") hijabBeard.trim().take(40) else "",
             "nikahTimeline" to nikahTimeline.trim().take(60).let { if (it.length < 2) "Within 6–12 months" else it },
@@ -402,6 +409,7 @@ class QabiltooFirestoreRepository(
         height: String,
         maritalStatus: String,
         onBehalfOf: String,
+        createdBy: String = com.example.qabiltoo.ProfileCreatedBy.fromRaw(null, onBehalfOf, waliRelation).name,
         city: String,
         state: String,
         country: String = "India",
@@ -447,9 +455,12 @@ class QabiltooFirestoreRepository(
         val cleanProf = profession.trim().take(80).let { if (it.length < 2) "Professional" else it }
         val cleanEdu = education.trim().take(100).let { if (it.length < 2) "Graduate" else it }
         val cleanSectAndPractice = sectAndPractice.trim().take(80).let { if (it.length < 2) "$sect • $religiousLevel" else it }
-        val cleanPrayer = prayerHabit.trim().take(80).let { if (it.length < 2) "5 times daily" else it }
+        val cleanPrayer = com.example.qabiltoo.ProfileCreatedBy.normalizeNamazHabit(
+            prayerHabit.trim().take(80).let { if (it.length < 2) "5 times daily" else it },
+        )
         val cleanTimeline = nikahTimeline.trim().take(60).let { if (it.length < 2) "Within 6–12 months" else it }
         val cleanWaliRel = waliRelation.trim().take(40).let { if (it.length < 2) "Father" else it }
+        val resolvedCreatedBy = com.example.qabiltoo.ProfileCreatedBy.fromRaw(createdBy, onBehalfOf, cleanWaliRel)
         val cleanBio = bio.trim().take(600)
         val cleanFamily = familySummary.trim().take(400).ifBlank {
             buildDefaultFamilySummary(fatherName, fatherOccupation, fatherOccupationOther, brothersCount, sistersCount)
@@ -463,7 +474,8 @@ class QabiltooFirestoreRepository(
             "gender" to safeGender,
             "height" to height.trim().take(30).ifBlank { "5 ft 6 in" },
             "maritalStatus" to maritalStatus.trim().take(40).ifBlank { "Never Married" },
-            "onBehalfOf" to if (onBehalfOf == "family") "family" else "self",
+            "onBehalfOf" to resolvedCreatedBy.onBehalfOfValue,
+            "createdBy" to resolvedCreatedBy.name,
             "city" to cleanCity,
             "state" to state.trim().take(60),
             "country" to cleanCountry,
@@ -930,6 +942,8 @@ class QabiltooFirestoreRepository(
                             "trustScore" to m.trustScore,
                             "waliActive" to m.waliActive,
                             "membershipTier" to m.membershipTier.take(30),
+                            "prayerHabit" to com.example.qabiltoo.ProfileCreatedBy.normalizeNamazHabit(m.prayerHabit).take(80),
+                            "createdBy" to m.createdBy.name,
                             "active" to true,
                             "updatedAt" to FieldValue.serverTimestamp(),
                         ),
@@ -944,7 +958,8 @@ class QabiltooFirestoreRepository(
                         "gender" to m.gender,
                         "height" to m.height.take(30),
                         "maritalStatus" to m.maritalStatus.take(40),
-                        "onBehalfOf" to m.onBehalfOf,
+                        "onBehalfOf" to m.createdBy.onBehalfOfValue,
+                        "createdBy" to m.createdBy.name,
                         "city" to m.city.take(60),
                         "state" to m.state.take(60),
                         "country" to m.country.take(60),
@@ -956,7 +971,7 @@ class QabiltooFirestoreRepository(
                         "maslak" to m.maslak.take(60),
                         "maslakOther" to m.maslakOther.take(60),
                         "sectAndPractice" to m.sectAndPractice.take(80),
-                        "prayerHabit" to m.prayerHabit.take(80),
+                        "prayerHabit" to com.example.qabiltoo.ProfileCreatedBy.normalizeNamazHabit(m.prayerHabit).take(80),
                         "quranLevel" to m.quranLevel.take(80),
                         "hijabBeard" to m.hijabBeard.take(40),
                         "nikahTimeline" to m.nikahTimeline.take(60),
@@ -987,6 +1002,61 @@ class QabiltooFirestoreRepository(
         handleFirestoreError(e, OperationType.WRITE, "profiles/seed_batch")
         Result.failure(e)
     }
+    }
+
+    /**
+     * Idempotent backfill/migration for legacy Firestore profile documents:
+     * 1) Converts Namaz Commitment `"Sometimes"` -> `"Occasionally"`
+     * 2) Backfills missing/blank `"createdBy"` (`SELF` by default, or `PARENT`/`RELATIVE` when `onBehalfOf == "family"`).
+     * Admins can migrate all active docs; regular members safely normalize their own doc.
+     */
+    suspend fun migrateLegacyProfilesIfNeeded(isAdmin: Boolean = false): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val uid = requireUserId()
+            val docs = if (isAdmin) {
+                db.collection("profiles").get().await().documents
+            } else {
+                listOfNotNull(db.collection("profiles").document(uid).get().await().takeIf { it.exists() })
+            }
+            var updatedCount = 0
+            val batch = db.batch()
+            for (snap in docs) {
+                val doc = snap.toObject(ProfileDoc::class.java) ?: continue
+                val normalizedPrayer = com.example.qabiltoo.ProfileCreatedBy.normalizeNamazHabit(doc.prayerHabit)
+                val needsPrayerFix = doc.prayerHabit.equals("Sometimes", ignoreCase = true)
+                val needsCreatedByBackfill = doc.createdBy.isBlank()
+                if (!needsPrayerFix && !needsCreatedByBackfill) continue
+
+                val resolvedCreatedBy = if (doc.createdBy.isNotBlank()) {
+                    com.example.qabiltoo.ProfileCreatedBy.fromRaw(doc.createdBy, doc.onBehalfOf, doc.waliRelation)
+                } else if (doc.onBehalfOf.equals("family", ignoreCase = true)) {
+                    com.example.qabiltoo.ProfileCreatedBy.fromRaw(null, doc.onBehalfOf, doc.waliRelation)
+                } else {
+                    com.example.qabiltoo.ProfileCreatedBy.SELF
+                }
+
+                val patch = mutableMapOf<String, Any>(
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                )
+                if (needsPrayerFix) {
+                    patch["prayerHabit"] = normalizedPrayer
+                }
+                if (needsCreatedByBackfill) {
+                    patch["createdBy"] = resolvedCreatedBy.name
+                }
+                batch.update(snap.reference, patch)
+                updatedCount++
+            }
+            if (updatedCount > 0) {
+                batch.commit().await()
+            }
+            Result.success(updatedCount)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "profiles/migrate_legacy")
+            Result.failure(e)
+        }
     }
 
     suspend fun deleteMyAccountData(): Result<Unit> = withContext(Dispatchers.IO) {

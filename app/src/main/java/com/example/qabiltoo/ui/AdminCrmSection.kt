@@ -223,7 +223,7 @@ object DemoAdminSeedData {
         val counselor = COUNSELORS[index % COUNSELORS.size]
         val tags = buildList {
             if (member.hasUnlimitedMembership) add("Unlimited")
-            if (member.tier == VerificationTier.GOLD) add("Gold Verified")
+            if (member.tier == VerificationTier.GOLD) add("Elite Verified")
             if (!member.country.equals("India", ignoreCase = true)) add("NRI")
             if (member.waliActive) add("Wali Verified")
             if (member.quranLevel.contains("Hafiz", ignoreCase = true)) add("Hafiz")
@@ -543,6 +543,7 @@ fun AdminMemberCrmCard(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 VerificationBadgeChip(tier = member.tier)
+                ProfileManagementBadge(createdBy = member.createdBy)
                 TrustScorePill(score = member.trustScore)
                 Surface(
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
@@ -596,7 +597,7 @@ fun AdminMemberCrmCard(
                     CrmDetailLine("Career", "${member.education} · ${member.profession}${if (member.income.isNotBlank()) " · ${member.income}" else ""}")
                     CrmDetailLine(
                         "Deen",
-                        "${member.sect}${if (member.maslak.isNotBlank()) " (${member.maslak})" else ""} · ${member.prayerHabit} · ${member.nikahTimeline}",
+                        "${member.sect}${if (member.maslak.isNotBlank()) " (${member.maslak})" else ""} · Namaz Commitment: ${member.prayerHabit} · ${member.nikahTimeline}",
                     )
                     CrmDetailLine(
                         "Family & Wali",

@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Mosque
 import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material.icons.filled.PhotoLibrary
 import androidx.compose.material.icons.filled.Public
@@ -613,6 +614,7 @@ fun DiscoverScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun FullScreenProfileCard(
     profile: MemberProfile,
@@ -721,12 +723,13 @@ private fun FullScreenProfileCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.weight(1f, fill = false),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 VerificationBadgeChip(tier = profile.tier)
+                ProfileManagementBadge(createdBy = profile.createdBy, darkSurface = true)
                 Surface(
                     color = QabiltooEmerald.copy(alpha = 0.85f),
                     shape = RoundedCornerShape(999.dp),
@@ -916,7 +919,7 @@ private fun FullScreenProfileCard(
             )
 
             Text(
-                text = "${profile.height} • ${profile.maritalStatus} • ${profile.prayerHabit}",
+                text = "${profile.height} • ${profile.maritalStatus}",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.76f),
                 maxLines = 1,
@@ -1089,6 +1092,7 @@ private fun CompactMemberRow(
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     VerificationBadgeChip(tier = profile.tier)
+                    ProfileManagementBadge(createdBy = profile.createdBy)
                     Surface(
                         color = MaterialTheme.colorScheme.primaryContainer,
                         shape = RoundedCornerShape(999.dp),
@@ -1415,6 +1419,22 @@ private fun AdvancedFiltersSheetContent(
                 },
             )
 
+            SearchProfileFilterRowCard(
+                title = "Namaz Commitment",
+                selectedValue = if (draft.prayerHabit == "all") "Open to all" else draft.prayerHabit,
+                icon = Icons.Filled.Mosque,
+                isCrownHighlighted = false,
+                testTagName = "filter_row_namaz",
+                onClick = {
+                    activePicker = FilterPickerDialogState(
+                        title = "Namaz Commitment",
+                        selectedValue = draft.prayerHabit,
+                        options = QabiltooSeedMembers.NAMAZ_OPTIONS,
+                        onPicked = { draft = draft.copy(prayerHabit = it) },
+                    )
+                },
+            )
+
             // Location Section (IMG_1240)
             SearchSectionHeader("Location")
 
@@ -1581,7 +1601,7 @@ private fun AdvancedFiltersSheetContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf("all" to "Any", "GOLD" to "Gold (Unlimited)", "GREEN" to "Green (Verified)", "BLUE" to "Blue (ID Checked)")
+                listOf("all" to "Any", "GOLD" to "Elite Verified", "GREEN" to "Verified & Active", "BLUE" to "ID Verified")
                     .forEach { (key, label) ->
                         FilterChip(
                             selected = draft.verificationTier == key,

@@ -31,9 +31,11 @@ import androidx.compose.material.icons.filled.AddAPhoto
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Diversity3
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SupportAgent
@@ -46,16 +48,22 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -89,6 +97,7 @@ import coil.request.ImageRequest
 import com.example.R
 import com.example.qabiltoo.CountryLocation
 import com.example.qabiltoo.MemberProfile
+import com.example.qabiltoo.ProfileCreatedBy
 import com.example.qabiltoo.VerificationTier
 import com.example.qabiltoo.WorldLocationData
 import com.example.qabiltoo.data.PhotoEncodingHelper
@@ -111,8 +120,9 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Official Qabiltoo wordmark matching https://qabiltoo.vercel.app/:
- * "Qabilt" in display serif followed by the two interlocking pink (bride) & blue (groom) diamond rings.
+ * Official Qabiltoo wordmark:
+ * Full unclipped "Qabiltoo" wordmark in display serif paired with the interlocking bride & groom rings mark
+ * with safe vertical/horizontal padding so the top diamond never clips at any size.
  */
 @Composable
 fun QabiltooBrandWordmark(
@@ -121,23 +131,25 @@ fun QabiltooBrandWordmark(
     modifier: Modifier = Modifier,
 ) {
     val textColor = if (dark) Color.White else MaterialTheme.colorScheme.primary
-    val ringsHeight = (fontSize.value * 1.08f).dp
+    val ringsHeight = (fontSize.value * 1.24f).dp.coerceAtLeast(24.dp)
+    val safeLineHeight = fontSize * 1.25f
     Row(
-        modifier = modifier,
+        modifier = modifier.padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
         Text(
-            text = "Qabilt",
+            text = "Qabiltoo",
             style = MaterialTheme.typography.headlineSmall.copy(
                 fontSize = fontSize,
-                lineHeight = fontSize,
+                lineHeight = safeLineHeight,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.5).sp,
+                letterSpacing = (-0.4).sp,
             ),
             color = textColor,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis,
+            overflow = TextOverflow.Visible,
         )
         Image(
             painter = painterResource(id = R.drawable.ic_qabiltoo_rings_mark),
@@ -145,8 +157,89 @@ fun QabiltooBrandWordmark(
             contentScale = ContentScale.Fit,
             modifier = Modifier
                 .size(ringsHeight)
-                .padding(bottom = 1.dp),
+                .padding(2.dp),
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ProfileManagementBadge(
+    createdBy: ProfileCreatedBy,
+    darkSurface: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val tooltipState = rememberTooltipState(isPersistent = false)
+    val isFamily = createdBy.isFamilyManaged
+    val icon = if (isFamily) Icons.Filled.Diversity3 else Icons.Filled.Person
+    val bg = when {
+        darkSurface && isFamily -> QabiltooGold.copy(alpha = 0.24f)
+        darkSurface -> Color.White.copy(alpha = 0.16f)
+        isFamily -> QabiltooGold.copy(alpha = 0.16f)
+        else -> MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+    }
+    val fg = when {
+        darkSurface -> Color.White
+        isFamily -> TierGoldFg
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    val borderCol = when {
+        darkSurface && isFamily -> QabiltooGold.copy(alpha = 0.65f)
+        darkSurface -> Color.White.copy(alpha = 0.28f)
+        isFamily -> QabiltooGold.copy(alpha = 0.45f)
+        else -> MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+    }
+
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = {
+            PlainTooltip {
+                Text(createdBy.tooltipText)
+            }
+        },
+        state = tooltipState,
+        modifier = modifier,
+    ) {
+        Box(
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(999.dp))
+                .clickable(
+                    onClickLabel = createdBy.tooltipText,
+                    onClick = { scope.launch { tooltipState.show() } },
+                )
+                .testTag("profile_management_badge_${createdBy.name.lowercase()}"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                color = bg,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, borderCol),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = createdBy.tooltipText,
+                        tint = if (darkSurface && isFamily) QabiltooGold else fg,
+                        modifier = Modifier.size(13.dp),
+                    )
+                    Text(
+                        text = createdBy.badgeText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = fg,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 

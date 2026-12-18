@@ -60,6 +60,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.qabiltoo.ProfileCreatedBy
 import com.example.qabiltoo.QabiltooSeedMembers
 import com.example.qabiltoo.QabiltooUiState
 import com.example.qabiltoo.WorldLocationData
@@ -79,6 +80,7 @@ fun ProfileEditorOverlay(
         height: String,
         maritalStatus: String,
         onBehalfOf: String,
+        createdBy: String,
         city: String,
         state: String,
         country: String,
@@ -136,7 +138,10 @@ fun ProfileEditorOverlay(
     var gender by rememberSaveable(profileKey) { mutableStateOf(existing?.gender ?: "female") }
     var height by rememberSaveable(profileKey) { mutableStateOf(existing?.height ?: "5 ft 6 in") }
     var maritalStatus by rememberSaveable(profileKey) { mutableStateOf(existing?.maritalStatus ?: "Never Married") }
-    var onBehalfOf by rememberSaveable(profileKey) { mutableStateOf(existing?.onBehalfOf ?: "self") }
+    var createdBy by rememberSaveable(profileKey) {
+        mutableStateOf(existing?.createdBy ?: ProfileCreatedBy.fromRaw(null, existing?.onBehalfOf, existing?.waliRelation))
+    }
+    var onBehalfOf by rememberSaveable(profileKey) { mutableStateOf(createdBy.onBehalfOfValue) }
 
     var country by rememberSaveable(profileKey) { mutableStateOf(existing?.country?.ifBlank { "India" } ?: "India") }
     var state by rememberSaveable(profileKey) { mutableStateOf(existing?.state?.ifBlank { "Telangana" } ?: "Telangana") }
@@ -150,7 +155,9 @@ fun ProfileEditorOverlay(
     var religiousLevel by rememberSaveable(profileKey) { mutableStateOf(existing?.religiousLevel?.ifBlank { "Practicing" } ?: "Practicing") }
     var maslak by rememberSaveable(profileKey) { mutableStateOf(existing?.maslak ?: "Deobandi") }
     var maslakOther by rememberSaveable(profileKey) { mutableStateOf(existing?.maslakOther ?: "") }
-    var prayerHabit by rememberSaveable(profileKey) { mutableStateOf(existing?.prayerHabit ?: "5 times daily") }
+    var prayerHabit by rememberSaveable(profileKey) {
+        mutableStateOf(ProfileCreatedBy.normalizeNamazHabit(existing?.prayerHabit ?: "5 times daily"))
+    }
     var quranLevel by rememberSaveable(profileKey) { mutableStateOf(existing?.quranLevel ?: "Reads regularly") }
     var hijabBeard by rememberSaveable(profileKey) { mutableStateOf(existing?.hijabBeard ?: "Yes, always") }
     var nikahTimeline by rememberSaveable(profileKey) { mutableStateOf(existing?.nikahTimeline ?: "Within 6–12 months") }
@@ -290,20 +297,26 @@ fun ProfileEditorOverlay(
             // Section 1: Basic Information & Worldwide Location
             EditorSectionHeader("1. Basic Information & Location")
 
+            Text(
+                text = "Profile created by",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                FilterChip(
-                    selected = onBehalfOf == "self",
-                    onClick = { onBehalfOf = "self" },
-                    label = { Text("For Myself") },
-                )
-                FilterChip(
-                    selected = onBehalfOf == "family",
-                    onClick = { onBehalfOf = "family" },
-                    label = { Text("On Behalf of Family") },
-                )
+                ProfileCreatedBy.entries.forEach { option ->
+                    FilterChip(
+                        selected = createdBy == option,
+                        onClick = {
+                            createdBy = option
+                            onBehalfOf = option.onBehalfOfValue
+                        },
+                        label = { Text(option.label) },
+                        modifier = Modifier.testTag("editor_created_by_${option.name.lowercase()}"),
+                    )
+                }
             }
 
             if (genderLocked) {
@@ -861,7 +874,8 @@ fun ProfileEditorOverlay(
                     gender,
                     height.ifBlank { "5 ft 6 in" },
                     maritalStatus,
-                    onBehalfOf,
+                    createdBy.onBehalfOfValue,
+                    createdBy.name,
                     city.trim().ifBlank { "Hyderabad" },
                     normalizedState,
                     country.trim().ifBlank { "India" },

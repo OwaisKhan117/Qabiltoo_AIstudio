@@ -130,7 +130,7 @@ fun MatchAssistantScreen(
             add("Practicing Doctor or Engineer in Mumbai")
             add("Deobandi family in Hyderabad or Delhi")
             add("Open to relocate · Business family")
-            add("Gold Verified · Age 24-30")
+            add("Elite Verified · Age 24-30")
         }.distinct().take(6)
     }
 

@@ -130,6 +130,7 @@ class QabiltooViewModel(
             val admin = repository.checkIsAdmin(currentUserId)
             adminFlagFlow.value = admin
             _uiState.update { it.copy(isAdmin = admin) }
+            repository.migrateLegacyProfilesIfNeeded(isAdmin = admin)
         }
 
         syncJobs += viewModelScope.launch {
@@ -902,6 +903,7 @@ class QabiltooViewModel(
         height: String,
         maritalStatus: String,
         onBehalfOf: String,
+        createdBy: String = ProfileCreatedBy.SELF.name,
         city: String,
         state: String,
         country: String = "India",
@@ -951,6 +953,7 @@ class QabiltooViewModel(
                             height = height,
                             maritalStatus = maritalStatus,
                             onBehalfOf = onBehalfOf,
+                            createdBy = createdBy,
                             city = city,
                             state = state,
                             country = country,
@@ -1008,6 +1011,7 @@ class QabiltooViewModel(
                     height = height,
                     maritalStatus = maritalStatus,
                     onBehalfOf = onBehalfOf,
+                    createdBy = createdBy,
                     city = city,
                     state = state,
                     country = country,

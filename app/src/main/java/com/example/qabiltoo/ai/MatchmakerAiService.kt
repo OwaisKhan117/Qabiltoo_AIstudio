@@ -69,7 +69,16 @@ data class AiExtractedFilters(
         else if (state != "all") add(state)
         else if (country != "all") add(country)
         if (maritalStatus != "all") add(maritalStatus)
-        if (verificationTier != "all") add("$verificationTier Verified")
+        if (verificationTier != "all") {
+            add(
+                when (verificationTier.uppercase()) {
+                    "GOLD" -> "Elite Verified"
+                    "GREEN" -> "Verified & Active"
+                    "BLUE" -> "ID Verified"
+                    else -> "$verificationTier Verified"
+                },
+            )
+        }
         if (relocateOnly) add("Open to Relocate")
         if (ageMin > 18 || ageMax < 75) add("Age $ageMin–$ageMax")
     }
@@ -199,7 +208,7 @@ class MatchmakerAiService {
                         properties = mapOf(
                             "profileId" to Schema.string(description = "Exact profile ID from the provided directory"),
                             "matchReason" to Schema.string(description = "Concise 1-sentence reason explaining compatibility based on preferences, deen, location, and family details"),
-                            "highlightTag" to Schema.string(description = "Short 2-4 word highlight pill like 'Doctor · Hyderabad' or 'Business Family · Gold'"),
+                            "highlightTag" to Schema.string(description = "Short 2-4 word highlight pill like 'Doctor · Hyderabad' or 'Business Family · Elite'"),
                             "compatibilityScore" to Schema.integer(description = "Compatibility percentage between 65 and 99"),
                         ),
                     ),

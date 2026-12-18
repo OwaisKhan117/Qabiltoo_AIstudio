@@ -207,7 +207,7 @@ class ExampleUnitTest {
         assertEquals(6, com.example.qabiltoo.QabiltooContentData.ETIQUETTE_GUIDELINES.size)
         assertEquals("ID Verified", VerificationTier.BLUE.label)
         assertEquals("Verified & Active", VerificationTier.GREEN.label)
-        assertEquals("Unlimited Verified", VerificationTier.GOLD.label)
+        assertEquals("Elite Verified", VerificationTier.GOLD.label)
     }
 
     @Test
@@ -397,5 +397,46 @@ class ExampleUnitTest {
         val heightLabels = com.example.qabiltoo.WorldLocationData.formatHeightRangeEndpoint(137, isMin = true)
         assertEquals("Min Below 4ft 6in" to "Min Below 137 cm", heightLabels)
     }
-}
 
+    @Test
+    fun namazCommitment_andProfileCreatedBy_modelAndFilterChecks() {
+        // 1. Namaz Commitment uses Occasionally instead of Sometimes; Hijab keeps Sometimes
+        assertTrue(com.example.qabiltoo.QabiltooSeedMembers.NAMAZ_OPTIONS.contains("Occasionally"))
+        assertFalse(com.example.qabiltoo.QabiltooSeedMembers.NAMAZ_OPTIONS.contains("Sometimes"))
+        assertTrue(com.example.qabiltoo.QabiltooSeedMembers.HIJAB_OPTIONS.contains("Sometimes"))
+        assertEquals("Occasionally", com.example.qabiltoo.ProfileCreatedBy.normalizeNamazHabit("Sometimes"))
+        assertEquals("Occasionally", com.example.qabiltoo.QabiltooSeedMembers.ALL_21_MEMBERS.first { it.id == "seed_f6" }.prayerHabit)
+        assertEquals("Occasionally", com.example.qabiltoo.QabiltooSeedMembers.ALL_21_MEMBERS.first { it.id == "seed_m7" }.prayerHabit)
+
+        // Filter on Occasionally matches both normalized and legacy "Sometimes" docs
+        val state = QabiltooUiState(
+            currentUserId = "uid_me",
+            advancedFilters = com.example.qabiltoo.AdvancedFilterState(prayerHabit = "Occasionally"),
+        )
+        assertTrue(state.filteredProfiles.any { it.id == "seed_f6" })
+        assertTrue(state.filteredProfiles.any { it.id == "seed_m7" })
+        assertTrue(state.filteredProfiles.all { it.prayerHabit == "Occasionally" })
+
+        // 2. ProfileCreatedBy mapping & defaults
+        assertEquals(com.example.qabiltoo.ProfileCreatedBy.SELF, com.example.qabiltoo.ProfileCreatedBy.fromRaw(null, "self", "Father"))
+        assertEquals("Self Managed", com.example.qabiltoo.ProfileCreatedBy.SELF.badgeText)
+        assertEquals("This member manages their own profile", com.example.qabiltoo.ProfileCreatedBy.SELF.tooltipText)
+
+        listOf(
+            com.example.qabiltoo.ProfileCreatedBy.PARENT,
+            com.example.qabiltoo.ProfileCreatedBy.GUARDIAN,
+            com.example.qabiltoo.ProfileCreatedBy.RELATIVE,
+        ).forEach { familyType ->
+            assertEquals("Managed by Family", familyType.badgeText)
+            assertEquals("This profile is managed by the member's family", familyType.tooltipText)
+        }
+        assertEquals(
+            com.example.qabiltoo.ProfileCreatedBy.PARENT,
+            com.example.qabiltoo.QabiltooSeedMembers.ALL_21_MEMBERS.first { it.id == "seed_f3" }.createdBy,
+        )
+        assertEquals(
+            com.example.qabiltoo.ProfileCreatedBy.RELATIVE,
+            com.example.qabiltoo.QabiltooSeedMembers.ALL_21_MEMBERS.first { it.id == "seed_f7" }.createdBy,
+        )
+    }
+}

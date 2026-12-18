@@ -73,6 +73,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import com.example.qabiltoo.ProfileCreatedBy
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -99,6 +100,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.qabiltoo.QabiltooSeedMembers
@@ -150,6 +152,7 @@ fun RegisterWizardScreen(
     var step by rememberSaveable { mutableIntStateOf(1) }
 
     // Step 1 — Intent
+    var createdBy by rememberSaveable { mutableStateOf(ProfileCreatedBy.SELF) }
     var onBehalfOf by rememberSaveable { mutableStateOf("self") }
     var gender by rememberSaveable { mutableStateOf("female") }
 
@@ -307,7 +310,8 @@ fun RegisterWizardScreen(
                         gender = gender,
                         height = height,
                         maritalStatus = maritalStatus,
-                        onBehalfOf = onBehalfOf,
+                        onBehalfOf = createdBy.onBehalfOfValue,
+                        createdBy = createdBy.name,
                         city = city.trim(),
                         state = state.removeSuffix(" (NCT)"),
                         country = country.trim().ifBlank { "India" },
@@ -504,36 +508,77 @@ fun RegisterWizardScreen(
                         1 -> {
                             BismillahStepHero()
                             Text(
-                                text = "Who is this profile for?",
+                                text = "Profile created by",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Max),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                SelectableIntentCard(
-                                    title = "For Myself",
-                                    subtitle = "I am sincerely seeking my spouse for nikah",
-                                    selected = onBehalfOf == "self",
-                                    onClick = { onBehalfOf = "self" },
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .testTag("wizard_intent_self"),
-                                )
-                                SelectableIntentCard(
-                                    title = "Family Member",
-                                    subtitle = "Parent, sibling, or wali creating on behalf",
-                                    selected = onBehalfOf == "family",
-                                    onClick = { onBehalfOf = "family" },
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    SelectableIntentCard(
+                                        title = "Self",
+                                        subtitle = "I am sincerely managing my own profile for nikah",
+                                        selected = createdBy == ProfileCreatedBy.SELF,
+                                        onClick = {
+                                            createdBy = ProfileCreatedBy.SELF
+                                            onBehalfOf = createdBy.onBehalfOfValue
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("wizard_intent_self"),
+                                    )
+                                    SelectableIntentCard(
+                                        title = "Parent",
+                                        subtitle = "Father or mother managing on behalf of child",
+                                        selected = createdBy == ProfileCreatedBy.PARENT,
+                                        onClick = {
+                                            createdBy = ProfileCreatedBy.PARENT
+                                            onBehalfOf = createdBy.onBehalfOfValue
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("wizard_created_by_parent"),
+                                    )
+                                }
+                                Row(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .testTag("wizard_intent_family"),
-                                )
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    SelectableIntentCard(
+                                        title = "Guardian (Wali)",
+                                        subtitle = "Appointed wali coordinating the search",
+                                        selected = createdBy == ProfileCreatedBy.GUARDIAN,
+                                        onClick = {
+                                            createdBy = ProfileCreatedBy.GUARDIAN
+                                            onBehalfOf = createdBy.onBehalfOfValue
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("wizard_created_by_guardian"),
+                                    )
+                                    SelectableIntentCard(
+                                        title = "Sibling / Relative",
+                                        subtitle = "Brother, sister, or trusted family member",
+                                        selected = createdBy == ProfileCreatedBy.RELATIVE,
+                                        onClick = {
+                                            createdBy = ProfileCreatedBy.RELATIVE
+                                            onBehalfOf = createdBy.onBehalfOfValue
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .fillMaxHeight()
+                                            .testTag("wizard_created_by_relative"),
+                                    )
+                                }
                             }
 
                             Text(
@@ -1512,13 +1557,11 @@ private fun BismillahStepHero() {
             lineColor = QabiltooGold.copy(alpha = 0.14f),
         )
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Image(
-                    painter = painterResource(id = R.drawable.ic_qabiltoo_rings_mark),
-                    contentDescription = stringResource(R.string.cd_brand_mark),
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(38.dp),
-                )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                QabiltooBrandWordmark(dark = true, fontSize = 22.sp)
                 Text(text = "بسم الله", style = MaterialTheme.typography.titleLarge, color = QabiltooGold)
             }
             Text(text = "Assalamu Alaikum", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)

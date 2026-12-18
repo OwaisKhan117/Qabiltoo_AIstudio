@@ -1244,6 +1244,7 @@ private fun QabiltooFooter(
             .padding(20.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            QabiltooBrandWordmark(dark = true, fontSize = 22.sp)
             Text(
                 text = "السلام عليكم ورحمة الله",
                 style = MaterialTheme.typography.titleMedium,

@@ -382,6 +382,7 @@ private fun ProposalCard(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         VerificationBadgeChip(tier = member.tier)
+                        ProfileManagementBadge(createdBy = member.createdBy)
                         StatusPill(status = proposal.status)
                     }
                 }
@@ -486,6 +487,7 @@ private fun StatusPill(status: ProposalStatus) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HalalChatScreen(
     uiState: QabiltooUiState,
@@ -556,11 +558,18 @@ fun HalalChatScreen(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = "Halal Family Chat",
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = "Halal Family Chat",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                ProfileManagementBadge(createdBy = activeProfile.createdBy)
+            }
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(matchedProfiles, key = { it.id }) { match ->

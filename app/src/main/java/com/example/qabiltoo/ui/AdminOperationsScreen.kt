@@ -427,7 +427,7 @@ fun AdminOperationsScreen(
                                     FilterChip(
                                         selected = requestedTier == VerificationTier.GOLD,
                                         onClick = { requestedTier = VerificationTier.GOLD },
-                                        label = { Text("Gold (Unlimited)") },
+                                        label = { Text("Elite Verified") },
                                     )
                                 }
 

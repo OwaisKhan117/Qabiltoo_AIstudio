@@ -285,7 +285,7 @@ fun ProfileDetailScreen(
                             textAlign = TextAlign.Center,
                         )
                         Text(
-                            text = "${profile.height} · ${profile.maritalStatus} · Managed by ${if (profile.onBehalfOf == "family") "Family" else "Self"}",
+                            text = "${profile.height} · ${profile.maritalStatus}",
                             style = MaterialTheme.typography.labelMedium,
                             color = Color.White.copy(alpha = 0.86f),
                             textAlign = TextAlign.Center,
@@ -295,6 +295,7 @@ fun ProfileDetailScreen(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             VerificationBadgeChip(tier = profile.tier)
+                            ProfileManagementBadge(createdBy = profile.createdBy, darkSurface = true)
                             if (profile.membershipTier != "Free" && profile.membershipTier.isNotBlank()) {
                                 Surface(
                                     color = QabiltooGold.copy(alpha = 0.24f),
@@ -445,7 +446,6 @@ fun ProfileDetailScreen(
                         }
                         add("Maslak / Tradition: $maslakText")
                     }
-                    add("Namaz Commitment: ${profile.prayerHabit}")
                     add("Quran Level: ${profile.quranLevel}")
                     if (profile.gender == "female" && profile.hijabBeard.isNotBlank()) {
                         add("Hijab / Modesty: ${profile.hijabBeard}")
@@ -456,6 +456,16 @@ fun ProfileDetailScreen(
                     title = "Deen & Nikah Intent",
                     icon = Icons.Filled.Mosque,
                     lines = deenLines,
+                )
+            }
+
+            // 4b. Dedicated Namaz Commitment Section in Deen area
+            item {
+                DetailInfoCard(
+                    title = "Namaz Commitment",
+                    icon = Icons.Filled.Check,
+                    lines = listOf("Namaz Commitment: ${profile.prayerHabit}"),
+                    modifier = Modifier.testTag("profile_detail_namaz_section"),
                 )
             }
 
@@ -779,9 +789,10 @@ private fun DetailInfoCard(
     title: String,
     icon: ImageVector,
     lines: List<String>,
+    modifier: Modifier = Modifier,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)),
         shape = RoundedCornerShape(18.dp),

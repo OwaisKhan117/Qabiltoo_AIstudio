@@ -1,8 +1,11 @@
 package com.example
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
@@ -32,6 +35,7 @@ import com.example.qabiltoo.ui.ProposalSent3DCelebrationOverlay
 import com.example.qabiltoo.ui.SendProposalDialog
 import com.example.qabiltoo.ui.UnlimitedUpgradeDialog
 import com.example.ui.theme.QabiltooTheme
+import androidx.compose.ui.unit.sp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -657,4 +661,59 @@ class QabiltooRobolectricTest {
         composeTestRule.onNodeWithTag("wizard_copy_password_button").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Regenerate", substring = true).assertExists()
     }
+
+    @Test
+    fun wordmark_profileHeaderBadges_andDedicatedNamazSection_renderProperly() {
+        val familyMember = QabiltooSeedMembers.ALL_21_MEMBERS.first { it.id == "seed_f6" }
+            .copy(createdBy = com.example.qabiltoo.ProfileCreatedBy.PARENT, onBehalfOf = "family")
+
+        composeTestRule.setContent {
+            QabiltooTheme {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    com.example.qabiltoo.ui.QabiltooBrandWordmark(fontSize = 18.sp)
+                    com.example.qabiltoo.ui.QabiltooBrandWordmark(fontSize = 24.sp)
+                    com.example.qabiltoo.ui.QabiltooBrandWordmark(fontSize = 32.sp)
+                    com.example.qabiltoo.ui.QabiltooBrandWordmark(fontSize = 48.sp)
+                    ProfileDetailScreen(
+                        profile = familyMember,
+                        isOwnProfile = false,
+                        isUnlimitedViewer = false,
+                        photoUnlocked = false,
+                        outgoingPhotoRequest = null,
+                        shortlisted = false,
+                        contactUnlocked = false,
+                        activeProposal = null,
+                        onBack = {},
+                        onEditOwnProfile = {},
+                        onToggleShortlist = {},
+                        onRequestPhoto = {},
+                        onViewContactClick = {},
+                        onSendProposal = {},
+                        onAcceptProposal = {},
+                        onDeclineProposal = {},
+                        onOpenChat = {},
+                        onReportMember = { _, _ -> },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Wordmark never renders truncated "Qabilt"; shows full "Qabiltoo" across all heights
+        assertTrue(composeTestRule.onAllNodesWithText("Qabiltoo").fetchSemanticsNodes().size >= 4)
+        composeTestRule.onNodeWithText("Qabilt").assertDoesNotExist()
+
+        // Managed by Family badge in ProfileDetail header
+        composeTestRule.onNodeWithTag("profile_management_badge_parent").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Managed by Family").assertExists()
+
+        // Dedicated Namaz Commitment section inside Deen details
+        composeTestRule.onAllNodes(hasScrollAction()).onFirst()
+            .performScrollToNode(hasTestTag("profile_detail_namaz_section"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("profile_detail_namaz_section").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Namaz Commitment: Occasionally").assertExists()
+    }
 }
+

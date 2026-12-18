@@ -14,6 +14,7 @@
         "height": { "type": "string" },
         "maritalStatus": { "type": "string" },
         "onBehalfOf": { "type": "string", "enum": ["self", "family"] },
+        "createdBy": { "type": "string", "enum": ["SELF", "PARENT", "GUARDIAN", "RELATIVE"] },
         "city": { "type": "string" },
         "state": { "type": "string" },
         "country": { "type": "string" },

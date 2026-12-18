@@ -212,7 +212,7 @@ object QabiltooContentData {
             pillars = listOf(
                 ApproachPillar(
                     title = "Three tiers of verification",
-                    body = "ID Verified, Verified & Active, and Unlimited Verified — each tier means a deeper level of scrutiny, shown openly on the profile so your family can weigh trust for itself.",
+                    body = "ID Verified, Verified & Active, and Elite Verified — each tier means a deeper level of scrutiny, shown openly on the profile so your family can weigh trust for itself.",
                 ),
                 ApproachPillar(
                     title = "Human review, not just software",
@@ -275,14 +275,14 @@ object QabiltooContentData {
                 "Character references from family or community",
                 "Guardian (wali) details confirmed",
             ),
-            howToEarn = "Request Unlimited Verification from your profile. Our team will call your references and confirm your documents — families can then trust your profile completely.",
+            howToEarn = "Request Elite Verification from your profile. Our team will call your references and confirm your documents — families can then trust your profile completely.",
         ),
     )
 
     val TRUST_SCORE_EXAMPLES = listOf(
         TrustScoreExample(45, "Getting started", "Profile created, exploring the platform"),
         TrustScoreExample(78, "Growing trust", "ID verified, profile nearly complete"),
-        TrustScoreExample(96, "Fully trusted", "Gold tier — everything vetted and confirmed"),
+        TrustScoreExample(96, "Fully trusted", "Elite Verified tier — everything vetted and confirmed"),
     )
 
     val TRUST_SCORE_FACTORS = listOf(
@@ -423,7 +423,7 @@ object QabiltooContentData {
     val HELP_CENTRE_FAQS = listOf(
         FaqEntry(
             question = "How does the verification process work?",
-            answer = "Every profile can upload a government ID (Aadhaar, passport or driving licence) which a human moderator reviews within 24 hours — that earns the blue ID Verified badge. Continued sincere activity earns the green Verified & Active badge, and documents plus family references earn the gold Unlimited Verified badge. Verification is always free; badges are earned, never sold.",
+            answer = "Every profile can upload a government ID (Aadhaar, passport or driving licence) which a human moderator reviews within 24 hours — that earns the blue ID Verified badge. Continued sincere activity earns the green Verified & Active badge, and documents plus family references earn the gold Elite Verified badge. Verification is always free; badges are earned, never sold.",
         ),
         FaqEntry(
             question = "Why are photos blurred, and when do they unblur?",

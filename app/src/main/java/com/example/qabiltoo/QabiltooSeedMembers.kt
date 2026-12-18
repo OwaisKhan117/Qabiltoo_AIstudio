@@ -32,7 +32,7 @@ object QabiltooSeedMembers {
         "Other",
         "Prefer not to say",
     )
-    val NAMAZ_OPTIONS = listOf("5 times daily", "Regularly", "Sometimes", "Learning")
+    val NAMAZ_OPTIONS = listOf("5 times daily", "Regularly", "Occasionally", "Learning")
     val QURAN_LEVELS = listOf("Hafiz", "Reads with Tajweed", "Reads regularly", "Learning")
     val HIJAB_OPTIONS = listOf("Yes, always", "Yes, mostly", "Sometimes", "Prefer not to say")
     val INCOME_BRACKETS = listOf(
@@ -287,6 +287,7 @@ object QabiltooSeedMembers {
             height = "5 ft 2 in",
             maritalStatus = "Never Married",
             onBehalfOf = "family",
+            createdBy = ProfileCreatedBy.PARENT,
             city = "Hyderabad",
             state = "Telangana",
             country = "India",
@@ -329,6 +330,7 @@ object QabiltooSeedMembers {
             height = "5 ft 4 in",
             maritalStatus = "Never Married",
             onBehalfOf = "family",
+            createdBy = ProfileCreatedBy.PARENT,
             city = "Lucknow",
             state = "Uttar Pradesh",
             country = "India",
@@ -422,7 +424,7 @@ object QabiltooSeedMembers {
             sect = "Sunni",
             religiousLevel = "Moderate",
             sectAndPractice = "Sunni • Moderate",
-            prayerHabit = "Sometimes",
+            prayerHabit = "Occasionally",
             quranLevel = "Learning",
             hijabBeard = "Yes, mostly",
             nikahTimeline = "Within 1–2 years",
@@ -455,6 +457,7 @@ object QabiltooSeedMembers {
             height = "5 ft 2 in",
             maritalStatus = "Divorced",
             onBehalfOf = "family",
+            createdBy = ProfileCreatedBy.RELATIVE,
             city = "Kolkata",
             state = "West Bengal",
             country = "India",
@@ -785,6 +788,7 @@ object QabiltooSeedMembers {
             height = "5 ft 8 in",
             maritalStatus = "Never Married",
             onBehalfOf = "family",
+            createdBy = ProfileCreatedBy.PARENT,
             city = "Lucknow",
             state = "Uttar Pradesh",
             country = "India",
@@ -874,7 +878,7 @@ object QabiltooSeedMembers {
             sect = "Sunni",
             religiousLevel = "Moderate",
             sectAndPractice = "Sunni • Moderate",
-            prayerHabit = "Sometimes",
+            prayerHabit = "Occasionally",
             quranLevel = "Learning",
             hijabBeard = "Yes, mostly",
             nikahTimeline = "Within 1–2 years",

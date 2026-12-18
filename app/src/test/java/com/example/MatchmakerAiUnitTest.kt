@@ -106,7 +106,7 @@ class MatchmakerAiUnitTest {
                   "compatibilityScore": 90
                 }
               ],
-              "suggestedKeywords": ["Open to relocate", "Gold Verified", "open to relocate"],
+              "suggestedKeywords": ["Open to relocate", "Elite Verified", "open to relocate"],
               "extractedFilters": {
                 "gender": "female",
                 "city": "Hyderabad",
@@ -126,7 +126,7 @@ class MatchmakerAiUnitTest {
         assertEquals(1, parsed.recommendations.size)
         assertEquals("seed_f1", parsed.recommendations.first().profileId)
         assertEquals(94, parsed.recommendations.first().compatibilityScore)
-        assertEquals(listOf("Open to relocate", "Gold Verified"), parsed.suggestedKeywords)
+        assertEquals(listOf("Open to relocate", "Elite Verified"), parsed.suggestedKeywords)
         assertTrue(parsed.extractedFilters?.hasActiveFilter == true)
         assertEquals("Hyderabad", parsed.extractedFilters?.city)
     }

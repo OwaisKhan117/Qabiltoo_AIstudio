@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +70,7 @@ import com.example.ui.theme.QabiltooGold
  * highlights opposite-gender Today's Picks, prioritizes the AI Rishta Matchmaker,
  * shows incoming photo request alerts, and provides one-tap Call for Guidance.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MemberHomeDashboard(
     uiState: QabiltooUiState,
@@ -195,6 +198,15 @@ fun MemberHomeDashboard(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (myProfile != null) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    VerificationBadgeChip(tier = myProfile.tier)
+                                    ProfileManagementBadge(createdBy = myProfile.createdBy, darkSurface = true)
+                                }
+                            }
                         }
                     }
                 }
@@ -404,6 +416,7 @@ fun MemberHomeDashboard(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    ProfileManagementBadge(createdBy = member.createdBy)
                                 }
                             }
                         }

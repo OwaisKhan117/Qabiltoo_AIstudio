@@ -26,7 +26,70 @@ enum class ExplorePage(val title: String) {
 enum class VerificationTier(val label: String, val subtitle: String) {
     BLUE("ID Verified", "Government ID checked by our review team. Identity confirmed."),
     GREEN("Verified & Active", "ID verified + activity reviewed. A reliable, engaged member."),
-    GOLD("Unlimited Verified", "Highest trust: ID + documents + references fully vetted."),
+    GOLD("Elite Verified", "Highest trust: ID + documents + references fully vetted."),
+}
+
+enum class ProfileCreatedBy(
+    val label: String,
+    val badgeText: String,
+    val tooltipText: String,
+) {
+    SELF(
+        label = "Self",
+        badgeText = "Self Managed",
+        tooltipText = "This member manages their own profile",
+    ),
+    PARENT(
+        label = "Parent",
+        badgeText = "Managed by Family",
+        tooltipText = "This profile is managed by the member's family",
+    ),
+    GUARDIAN(
+        label = "Guardian (Wali)",
+        badgeText = "Managed by Family",
+        tooltipText = "This profile is managed by the member's family",
+    ),
+    RELATIVE(
+        label = "Sibling or Relative",
+        badgeText = "Managed by Family",
+        tooltipText = "This profile is managed by the member's family",
+    );
+
+    val isFamilyManaged: Boolean get() = this != SELF
+    val onBehalfOfValue: String get() = if (isFamilyManaged) "family" else "self"
+
+    companion object {
+        fun fromRaw(
+            rawCreatedBy: String?,
+            onBehalfOf: String? = null,
+            waliRelation: String? = null,
+        ): ProfileCreatedBy {
+            if (!rawCreatedBy.isNullOrBlank()) {
+                entries.firstOrNull { it.name.equals(rawCreatedBy.trim(), ignoreCase = true) }?.let { return it }
+            }
+            if (onBehalfOf.equals("family", ignoreCase = true)) {
+                val rel = waliRelation.orEmpty()
+                return when {
+                    rel.contains("Father", ignoreCase = true) ||
+                        rel.contains("Mother", ignoreCase = true) -> PARENT
+                    rel.contains("Brother", ignoreCase = true) ||
+                        rel.contains("Sister", ignoreCase = true) ||
+                        rel.contains("Uncle", ignoreCase = true) -> RELATIVE
+                    else -> GUARDIAN
+                }
+            }
+            return SELF
+        }
+
+        fun normalizeNamazHabit(raw: String?): String {
+            val cleaned = raw?.trim().orEmpty()
+            return when {
+                cleaned.equals("Sometimes", ignoreCase = true) -> "Occasionally"
+                cleaned.isBlank() -> "5 times daily"
+                else -> cleaned
+            }
+        }
+    }
 }
 
 enum class ProposalStatus(val label: String) {
@@ -71,6 +134,7 @@ data class AdvancedFilterState(
     val caste: String = "all",
     val sect: String = "all",
     val maslak: String = "all",
+    val prayerHabit: String = "all",
     val educationFilter: String = "all",
     val income: String = "all",
     val verificationTier: String = "all",
@@ -94,6 +158,7 @@ data class AdvancedFilterState(
             if (caste != "all") count++
             if (sect != "all") count++
             if (maslak != "all") count++
+            if (prayerHabit != "all") count++
             if (educationFilter != "all") count++
             if (income != "all") count++
             if (verificationTier != "all") count++
@@ -186,6 +251,7 @@ data class MemberProfile(
     val motherTongue: String = "Urdu",
     val ethnicity: String = "North Indian / South Asian",
     val caste: String = "",
+    val createdBy: ProfileCreatedBy = ProfileCreatedBy.fromRaw(null, onBehalfOf, waliRelation),
 ) {
     val heightCm: Int
         get() = WorldLocationData.parseHeightToCm(height)
@@ -601,6 +667,11 @@ data class QabiltooUiState(
 
             val matchesMaslak = af.maslak == "all" || member.maslak.equals(af.maslak, ignoreCase = true)
             if (!matchesMaslak) return@filter false
+
+            val normalizedPrayerFilter = ProfileCreatedBy.normalizeNamazHabit(af.prayerHabit)
+            val normalizedMemberPrayer = ProfileCreatedBy.normalizeNamazHabit(member.prayerHabit)
+            val matchesPrayerHabit = af.prayerHabit == "all" || normalizedMemberPrayer.equals(normalizedPrayerFilter, ignoreCase = true)
+            if (!matchesPrayerHabit) return@filter false
 
             val matchesEduFilter = af.educationFilter == "all" || matchesEducationCategory(member.education, af.educationFilter)
             if (!matchesEduFilter) return@filter false
